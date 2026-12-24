@@ -1,0 +1,7 @@
+# 场馆参考资料：保密要求未确认前不上传公开仓库
+/data/
+
+.env
+.env.*
+node_modules/
+.venv/
