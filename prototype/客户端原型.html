@@ -66,29 +66,33 @@ function toast(t) { const n = $('#toast'); n.textContent = t; n.hidden = false; 
 function board(x, big, ops = '') {
   const r = calc(x);
   if (!r.ok) return `<section class="board${big ? ' big' : ''}"><p class="ctx">${esc(goal(x))}</p><h2 style="font-size:26px">${r.title}</h2><p>${r.text}</p>${ops}</section>`;
-  return `<section class="board${big ? ' big' : ''}"><p class="ctx">${esc(goal(x))}</p><h2>走${esc(r.head)}</h2>${r.changed ? `<span class="was">有临时调整，不走${esc(r.oldGate)}</span>` : ''}<p>步行约 ${r.duration} 分钟${x.mode === 'in' ? `，从${esc(r.steps[0][0])}出发` : ''}</p><div class="mapbox">${V.map({ lit: [x.mode === 'out' ? x.from : x.hall], route: r })}</div>${ops}</section>`;
+  if (r.textOnly) {
+    return `<section class="board${big ? ' big' : ''}"><p class="ctx">${esc(goal(x))}</p><h2 style="font-size:28px">前往 ${esc(r.head)}</h2>${r.changed && r.tempGuide ? `<span class="was">${esc(r.tempGuide)}</span>` : ''}<p>${r.location ? `位置：${esc(r.location)}` : '按点位文字指引前往'}</p><div class="mapbox">${V.map({ lit: [x.mode === 'out' ? x.from : (x.point || x.hall)], route: r })}</div>${ops}</section>`;
+  }
+  return `<section class="board${big ? ' big' : ''}"><p class="ctx">${esc(goal(x))}</p><h2>走${esc(r.head)}</h2>${r.changed ? `<span class="was">${esc(r.tempGuide || ('有临时调整，不走' + r.oldGate))}</span>` : ''}<p>步行约 ${r.duration} 分钟${x.mode === 'in' ? `，从${esc(r.steps[0][0])}出发` : ''}</p><div class="mapbox">${V.map({ lit: [x.mode === 'out' ? x.from : x.hall], route: r })}</div>${ops}</section>`;
 }
 const cell = (k, v, attr) => `<button class="cell" ${attr}><span class="k">${k}</span><span class="v">${esc(v)}</span>${ic('next')}</button>`;
 const empty = (t, s, b = '') => `<div class="empty"><b>${t}</b>${s}${b}</div>`;
 
 const views = {
   home() {
-    const c = db.change, t = db.session && mine(db.trips)[0];
-    const strip = c.status === 'published' ? `<button class="strip hot" data-go="notice"><span>${esc(V.notice(c).title)}</span>${ic('next')}</button>` : c.status === 'withdrawn' ? `<button class="strip" data-go="notice"><span>${esc(c.point)}调整已撤回，恢复原路线</span>${ic('next')}</button>` : '';
+    const t = db.session && mine(db.trips)[0], topAnn = pubAnns().find(a => a.urgent) || pubAnns().find(a => a.pinned);
+    const strip = topAnn ? `<button class="strip ${topAnn.urgent ? 'hot' : ''}" data-notice="${esc(topAnn.id)}"><span>${esc(topAnn.title)}</span>${ic('next')}</button>` : '';
     const top = t ? board(t, false, `<div class="pair"><button class="btn white" data-trip="${t.id}">查看路线</button><button class="btn ghost" data-go="ai">问 AI 助手</button></div>`)
       : `<section class="board"><h2 style="font-size:28px">去展会，走哪个门？</h2><p class="ctx">选好展会和时间，告诉你从哪里进。</p><div class="mapbox">${V.map({ lit: Object.values(V.EVENTS).flatMap(e => e.halls) })}</div><button class="btn white wide" data-plan>查入场路线</button></section>`;
     return strip + top + `<nav class="quick" aria-label="常用功能"><button data-plan>${ic('way')}查路线</button><button data-go="booths">${ic('booth')}找展位</button><button data-go="help">${ic('help')}人工求助</button></nav><h2 class="sec">正在举办</h2><div class="cells">${Object.entries(V.EVENTS).map(([n, e]) => `<button class="cell" data-event="${esc(n)}"><span class="t">${esc(n)}<small>${esc(e.halls.join('、'))}</small></span>${ic('next')}</button>`).join('')}</div><p class="fine">开放时间 ${V.venue.open} 到 ${V.venue.close}${V.venue.address ? `<br>${esc(V.venue.address)}` : ''}</p>`;
   },
   login: () => `<div class="welcome"><h2>登录后继续</h2><p>行程和求助记录会跟着账号走。</p></div><div class="cells"><label class="cell"><span class="k">姓名</span><input id="f-name" autocomplete="name" placeholder="首次使用请填写" value="${esc(form.name)}"></label><label class="cell"><span class="k">手机号</span><input id="f-phone" type="tel" inputmode="numeric" maxlength="11" placeholder="11 位手机号" value="${esc(form.phone)}"></label><div class="cell"><label class="k" for="f-code">验证码</label><input id="f-code" inputmode="numeric" maxlength="6" placeholder="6 位数字" value="${esc(form.code)}"><button class="side" data-act="code">获取验证码</button></div></div><div class="pad"><button class="btn" data-act="login">登录</button><button class="btn line" data-act="demo">用演示账号登录</button></div><p class="fine" style="text-align:center">登录即同意隐私说明：只收集姓名和手机号，可随时注销。</p>`,
   plan() {
+    const hasMethods = Object.keys(V.METHODS).length > 0;
     const seg = `<div class="seg">${[['in', '入场'], ['swap', '换馆'], ['out', '离场']].map(([k, n]) => `<button data-mode="${k}" class="${q.mode === k ? 'on' : ''}" aria-pressed="${q.mode === k}">${n}</button>`).join('')}</div>`;
-    const place = q.mode === 'in' ? cell('展会', q.event, 'data-pick="event"') + cell('展馆', q.hall, 'data-pick="hall"') + cell('到达方式', q.method, 'data-pick="method"') : cell('现在在', q.from, 'data-pick="from"') + (q.mode === 'swap' ? cell('要去', q.hall, 'data-pick="hall"') : cell('离开方式', q.method, 'data-pick="method"'));
+    const place = q.mode === 'in' ? cell('展会', q.event || '全部', 'data-pick="event"') + cell('目标展馆 / 点位', q.hall, 'data-pick="hall"') + (hasMethods ? cell('到达方式', q.method, 'data-pick="method"') : '') : cell('现在在', q.from, 'data-pick="from"') + (q.mode === 'swap' ? cell('要去', q.hall, 'data-pick="hall"') : (hasMethods ? cell('离开方式', q.method, 'data-pick="method"') : ''));
     return seg + `<h2 class="sec">${{ in: '去哪里', swap: '从哪里到哪里', out: '怎么离开' }[q.mode]}</h2><div class="cells">${place}</div><h2 class="sec">什么时候</h2><div class="cells">${cell('日期', q.day, 'data-pick="day"') + cell(q.mode === 'in' ? '预计到达' : '出发时间', q.time, 'data-pick="time"')}</div>`;
   },
   route() {
     const r = calc(q);
     if (!r.ok) return board(q, true) + `<div class="cells"><button class="cell" data-go="help"><span class="t">联系工作人员</span>${ic('next')}</button></div>`;
-    return (r.changed ? `<button class="strip hot" data-go="notice"><span>为什么改走这里？看公告</span>${ic('next')}</button>` : '') + board(q, true) + `<ol class="steps">${r.steps.map((s, i) => `<li><div><b>${esc(s[0])}</b><small>${esc(s[1])}${r.legs && r.legs[i] ? `，步行约 ${r.legs[i]} 分钟到下一处` : ''}</small></div></li>`).join('')}</ol><p class="fine">步行时间不含排队和安检。</p>`;
+    return (r.changed ? `<button class="strip hot" data-go="notices"><span>${esc(r.tempGuide || '当前有临时调整，查看最新公告')}</span>${ic('next')}</button>` : '') + board(q, true) + `<ol class="steps">${r.steps.map((s, i) => `<li><div><b>${esc(s[0])}</b><small>${esc(s[1])}${r.legs && r.legs[i] ? `，步行约 ${r.legs[i]} 分钟到下一处` : ''}</small></div></li>`).join('')}</ol><p class="fine">${r.textOnly ? '当前点位按文字导引展示，如需协助可联系现场工作人员。' : '步行时间不含排队和安检。'}</p>`;
   },
   trips() {
     const l = mine(db.trips); if (!l.length) return empty('还没有行程', '查好入场路线后，可以保存到这里。', '<button class="btn" data-plan>查入场路线</button>');
@@ -136,7 +140,9 @@ function bubble(m) {
   if (m.q) {
     const r = calc(m.q), stale = m.version !== db.version;
     card = stale ? `<div class="ticket old"><div><h3 style="font-size:20px">路线信息已更新</h3><p>请重新查询。</p></div><div class="ops"><button class="btn white" data-again="${m.id}">重新查询</button></div></div>`
-      : r.ok ? `<div class="ticket"><div><p>${esc(goal(m.q))}</p><h3>走${esc(r.head)}</h3><p>${esc(r.steps[0][0])}出发，步行约 ${r.duration} 分钟</p></div><div class="ops"><button class="btn white" data-open="${m.id}">查看路线</button><button class="btn ghost" data-keep="${m.id}">保存行程</button></div></div>` : '';
+      : r.ok ? (r.textOnly
+        ? `<div class="ticket"><div><p>${esc(goal(m.q))}</p><h3>前往 ${esc(r.head)}</h3><p>${esc(r.location || r.guide.slice(0, 32))}</p></div><div class="ops"><button class="btn white" data-open="${m.id}">查看指引</button><button class="btn ghost" data-keep="${m.id}">保存行程</button></div></div>`
+        : `<div class="ticket"><div><p>${esc(goal(m.q))}</p><h3>走${esc(r.head)}</h3><p>${esc(r.steps[0][0])}出发，步行约 ${r.duration} 分钟</p></div><div class="ops"><button class="btn white" data-open="${m.id}">查看路线</button><button class="btn ghost" data-keep="${m.id}">保存行程</button></div></div>`) : '';
   }
   return `<div class="say">${esc(m.text)}${m.src ? `<small>来源：${esc(m.src)}</small>` : ''}${m.act ? `<button class="btn line wide" style="margin-top:10px" data-go="${m.act[0]}">${m.act[1]}</button>` : ''}${m.src ? `<button class="err" data-feedback="${m.id}">回答有误</button>` : ''}</div>${card}`;
 }
@@ -146,6 +152,12 @@ function answer(text) {
   const s = text.replace(/\s+/g, ''), out = o => o, c = V.live(db);
   const b = V.BOOTHS.find(b => s.includes(b.name) || s.toLowerCase().includes(b.number.toLowerCase()));
   if (b) return out({ text: `${b.name}在 ${b.hall}，展位号 ${b.number}。`, src: '展位数据', act: ['booths', '去找展位'] });
+  // 若直接询问某服务设施或具体点位怎么走，优先返回该点位的精确文字指引
+  const ptHit = (V.venue.points || []).filter(p => p.type === 'service' && p.name).find(p => s.includes(p.name.replace(/\s/g, '')));
+  if (ptHit) {
+    const r = calc({ mode: 'in', point: ptHit.name, hall: ptHit.name, day: '今天', time: V.venue.open });
+    return out({ text: `${ptHit.name}${ptHit.location ? `位于${ptHit.location}。` : '：'}${ptHit.guide || ptHit.tip || '请按场馆导引前往。'}${ptHit.status && ptHit.status !== 'normal' ? `\n提示：${ptHit.tempGuide || V.PT_STATUS[ptHit.status]}` : ''}`, src: `场馆点位指引 · ${V.venue.name}` });
+  }
   if (/变化|调整|公告/.test(s)) return out(c ? { text: `有一条调整。${c.day} ${c.start} 到 ${c.end}，${V.notice(c).what}${V.notice(c).how}`, src: `公告 v${db.version}`, act: ['notice', '查看公告'] } : V.venue.tempNote ? { text: V.venue.tempNote, src: `当前场馆配置 · ${V.venue.name}（场馆临时调整说明）`, act: ['notices', '查看公告列表'] } : { text: '目前没有临时调整，按原路线走就行。', src: `入口规则 v${db.version}` });
   if (/几点(开|关|闭|结束)|开放时间|闭馆/.test(s)) return out({ text: `${V.venue.open} 开放，${V.venue.close} 结束。`, src: `当前场馆配置 · ${V.venue.name}` });
   const low = s.toUpperCase(), ev = guess(s), hall = [...V.HALLS].sort((a, b) => b.length - a.length).find(h => { const k = h.replace(/\s/g, '').toUpperCase(); return low.includes(k) || low.includes(k.replace(/(H|号馆|馆)$/, '') + '馆') || low.includes(k.replace(/(H|号馆|馆)$/, '') + '号馆'); });
@@ -167,7 +179,9 @@ function answer(text) {
   if (!slots.time) return out({ text: '大约几点到？', opts: ['10 点', '11 点', '14 点'] });
   const x = { mode: 'in', method: Object.keys(V.METHODS)[0], from: slots.hall, ...slots }; delete x.id; delete x.phone; slots = {};
   const r = calc(x);
-  return out(r.ok ? { text: r.changed ? `请走${r.head}。${r.oldGate}那个时段有临时调整。` : `请走${r.head}。`, q: x, src: `入口规则 v${db.version}` } : { text: `${r.title}。${r.text}` });
+  if (!r.ok) return out({ text: `${r.title}。${r.text}` });
+  if (r.textOnly) return out({ text: `前往 ${r.head}${r.location ? `（${r.location}）` : ''}：${r.guide}${r.tempGuide ? `\n临时提示：${r.tempGuide}` : ''}`, q: x, src: `场馆点位指引 · ${V.venue.name}` });
+  return out({ text: r.changed ? `请走${r.head}。${r.tempGuide || (r.oldGate + '那个时段有临时调整。')}` : `请走${r.head}。`, q: x, src: `入口规则 v${db.version}` });
 }
 function ask(text) {
   text = text.trim(); if (!text) return toast('先输入问题');

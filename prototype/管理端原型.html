@@ -26,9 +26,8 @@ table{width:100%;border-collapse:collapse;background:#fff}th,td{text-align:left;
 <div class="shell"><aside class="side"><div class="brand">展行管理端</div><nav aria-label="管理端导航">
   <span class="group-label">运营</span>
   <button type="button" data-page="overview">运营总览</button>
-  <span class="group-label">场馆与路线</span>
+  <span class="group-label">场馆导引</span>
   <button type="button" data-page="events">场馆与路线</button>
-  <button type="button" data-page="change">临时调整</button>
   <span class="group-label">AI 助手</span>
   <button type="button" data-page="knowledge">知识库</button>
   <button type="button" data-page="sessions">会话记录</button>
@@ -65,14 +64,13 @@ function notify(t) { const n = $('#toast'); n.textContent = t; n.classList.remov
 function log(action, detail) { db.history.unshift({ id: 'L' + Date.now() + Math.random(), action, detail, version: db.version, time: V.nowStr() }); }
 
 const titles = {
-  overview: '运营总览', events: '场馆与路线', change: '临时调整', trial: '发布前试算', records: '操作记录',
+  overview: '运营总览', events: '场馆与路线',
   knowledge: '知识库', sessions: '会话记录', announcements: '公告管理', service: '现场服务',
   lookup: '现场路线查询', helps: '求助处理', accounts: '账号管理'
 };
 const canOps = () => ['admin', 'operator'].includes(role);
 const canAdmin = () => role === 'admin';
 const canStaff = () => ['admin', 'operator', 'staff'].includes(role);
-const change = () => db.change || { status: 'none' };
 
 function tabs(group, selected, items) {
   return `<div class="subnav">${items.map(([id, label]) => `<button type="button" data-${group}="${id}" class="${selected === id ? 'on' : ''}">${label}</button>`).join('')}</div>`;
@@ -80,10 +78,12 @@ function tabs(group, selected, items) {
 
 /* ---------- 1. 运营总览 ---------- */
 function overview() {
-  const c = change(), n = c.point ? V.notice(c) : null;
-  const pubNotices = (db.announcements || []).filter(a => a.status === 'published').length + (c.status === 'published' ? 1 : 0);
+  const pubNotices = (db.announcements || []).filter(a => a.status === 'published').length;
   const flaggedCount = (db.sessions || []).reduce((acc, s) => acc + s.messages.filter(m => m.flagged && !m.corrected).length, 0);
   const pendingHelps = db.helps.filter(x => x.status !== 'resolved').length;
+  const pts = (V.venue.points || []).filter(p => p.type !== 'hub');
+  const hasLinks = (V.venue.links || []).some(l => !l.off);
+  const abnormalPts = pts.filter(p => p.status && p.status !== 'normal');
   return `<div class="todo">
     <button type="button" data-page="events"><b>${db.venues.length}</b>已配置场馆</button>
     <button type="button" data-page="announcements"><b>${pubNotices}</b>生效中公告</button>
@@ -92,16 +92,16 @@ function overview() {
   </div>
   <div class="grid">
     <div class="card">
-      <div class="row"><h2>当前启用场馆 · ${esc(V.venue.name)}</h2><button type="button" class="btn small" data-page="events">切换 / 自定义场馆</button></div>
-      <p class="tiny">地址：${esc(V.venue.address || '未填写')} · 开放：${esc(V.venue.open)} - ${esc(V.venue.close)} · 知识库已自动同步</p>
-      <table style="margin-top:10px"><tr><th>展会</th><th>展馆</th><th>日常入口</th></tr>${Object.entries(V.EVENTS).map(([e, x]) => `<tr><td>${esc(e)}</td><td>${esc(x.halls.join('、'))}</td><td>${esc(x.gates.join('、'))}</td></tr>`).join('')}</table>
+      <div class="row"><h2>当前启用场馆 · ${esc(V.venue.name)}</h2><button type="button" class="btn small" data-page="events">管理点位与场馆</button></div>
+      <p class="tiny">导引模式：<b>${hasLinks ? '图纸路线 + 文字指引' : '纯点位文字指引'}</b> · 共 ${pts.length} 个点位 · 开放 ${esc(V.venue.open)} - ${esc(V.venue.close)}</p>
+      <table style="margin-top:10px"><tr><th>展会</th><th>展馆</th><th>日常入口</th></tr>${Object.entries(V.EVENTS).map(([e, x]) => `<tr><td>${esc(e)}</td><td>${esc(x.halls.join('、'))}</td><td>${esc(x.gates.join('、'))}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">当前场馆暂未配置展会</td></tr>'}</table>
     </div>
     <div class="card">
-      <div class="row"><h2>临时路线调整</h2><span class="pill ${c.status === 'published' ? 'warn' : ''}">${st(c.status)}</span></div>
-      ${n ? `<p><b>${esc(n.title)}</b></p><p>${esc(n.when)}，${esc(n.what)}</p><p>${esc(n.how)}</p>` : '<p class="muted">目前没有临时路线调整。</p>'}
+      <div class="row"><h2>点位临时状态与公告</h2><span class="pill ${abnormalPts.length ? 'warn' : 'ok'}">${abnormalPts.length ? `${abnormalPts.length} 处临时调整` : '全部通行正常'}</span></div>
+      ${abnormalPts.length ? `<div class="records" style="margin:10px 0">${abnormalPts.map(p => `<div class="record"><div><b>${esc(p.name)}</b><p class="tiny">${esc(p.tempGuide || V.PT_STATUS[p.status])}</p></div><span class="pill warn">${esc(V.PT_STATUS[p.status])}</span></div>`).join('')}</div>` : '<p class="muted">当前场馆所有入口与点位均正常开放。如需临时封闭或分流，直接在「场馆与路线」修改对应点位状态即可实时同步。</p>'}
       <div class="row wrap" style="margin-top:12px">
-        <button type="button" class="btn primary" data-page="change">${n ? '管理临时调整' : '新建临时调整'}</button>
-        <button type="button" class="btn" data-page="announcements">发布普通公告</button>
+        <button type="button" class="btn primary" data-page="events">编辑点位 / 调状态</button>
+        <button type="button" class="btn" data-page="announcements">发布公告通知</button>
       </div>
     </div>
   </div>`;
@@ -110,66 +110,27 @@ function overview() {
 /* ---------- 2. 场馆与路线 ---------- */
 function eventsView() { return '<div id="editor"></div>'; }
 
-/* ---------- 3. 临时调整（直接发布，无审批环节） ---------- */
-let trialEvent = '', trialTime = '', trialMethod = '', rawText = null, rawVenue = '';
+/* ---------- 现场试查卡片（支持图纸路线与纯点位文字指引） ---------- */
+let trialPoint = '', trialMethod = '', trialTime = '';
 function trialFix() {
-  const es = Object.keys(V.EVENTS), ms = Object.keys(V.METHODS), ex = V.EXAMPLE;
-  if (!V.EVENTS[trialEvent]) trialEvent = es.find(e => ex.includes(e + '观众')) || es[0] || '';
-  if (!ms.includes(trialMethod)) trialMethod = ms[0] || '';
+  const pts = (V.venue.points || []).filter(p => p.type !== 'hub' && p.type !== 'start' && p.name);
+  const ms = Object.keys(V.METHODS);
+  if (!pts.some(p => p.name === trialPoint)) trialPoint = pts[0]?.name || '';
+  if (ms.length && !ms.includes(trialMethod)) trialMethod = ms[0];
   if (!trialTime || V.min(trialTime) < V.min(V.venue.open) || V.min(trialTime) > V.min(V.venue.close)) trialTime = V.venue.open;
-  if (rawVenue !== V.venueId) { rawVenue = V.venueId; rawText = ex; }
 }
-function flow(c) {
-  const at = { none: 0, draft: 1, published: 2, withdrawn: 2 }[c.status] || 0;
-  return `<ol class="flow">${['1. 粘贴通知', '2. 核对与试算', c.status === 'withdrawn' ? '3. 已撤回' : '3. 直接发布'].map((x, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}">${x}</li>`).join('')}</ol>`;
-}
-const complete = c => c.point && c.day && c.start && c.end && c.action && V.min(c.start) < V.min(c.end);
-function sign(c) {
+function sign() {
   trialFix();
-  if (!trialEvent || !V.EVENTS[trialEvent]) return '<div class="sign"><p>当前场馆暂无展会数据。</p></div>';
-  const slots = [...new Set([V.venue.open, ...(c.end ? [V.clock(V.min(c.end) - 1), c.end] : []), ...[1, 2, 3, 5, 7].map(h => V.clock(V.min(V.venue.open) + h * 60))])].filter(t => V.min(t) >= V.min(V.venue.open) && V.min(t) < V.min(V.venue.close)).sort();
-  const q = { mode: 'in', event: trialEvent, hall: V.EVENTS[trialEvent].halls[0], method: trialMethod, day: c.day || '明天', time: trialTime };
-  const r = V.route(q, complete(c) && c.status !== 'withdrawn' ? c : null, db.version);
-  const o = (id, list, cur) => `<select data-trial="${id}" aria-label="${{ event: '试算展会', time: '试算时间', method: '试算出行方式' }[id]}">${list.map(x => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
-  return `<div class="sign"><div class="row wrap">${o('event', Object.keys(V.EVENTS), trialEvent)}${o('method', Object.keys(V.METHODS), trialMethod)}${o('time', slots, trialTime)}</div><div style="margin-top:14px">${r.ok ? `<h2>走${esc(r.head)}</h2>${r.changed ? `<div class="was">原来走${esc(r.oldGate)}，约 ${r.oldDuration} 分钟</div>` : '<p>路线不变</p>'}<p>${esc(q.method)}到 ${esc(q.hall)}，约 ${r.duration} 分钟</p>` : `<h2>${esc(r.title)}</h2><p>${esc(r.text)}</p>`}</div><div class="mapbox">${V.map({ lit: [q.hall], route: r.ok ? r : null })}</div></div>`;
-}
-function preview(c) {
-  const n = V.notice(c);
-  return `<div class="phone"><header>${esc(n.title)}</header><div><p>${esc(n.when)}</p><p>${esc(n.what)}</p><p><b>${esc(n.how)}</b></p></div></div>`;
-}
-function changeView() {
-  trialFix();
-  const c = change(), canNew = canOps() && ['none', 'draft', 'withdrawn'].includes(c.status), can = canOps() && c.status === 'draft', has = c.status !== 'none', ai = c.filled || [], lack = has ? V.missing(c) : [], dis = can ? '' : 'disabled';
-  const opt = (k, list, ph) => `<select data-f="${k}" ${dis}><option value="">${ph}</option>${list.map(x => `<option ${c[k] === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
-  const f = (k, n, ctl) => `<label class="field ${has && !String(c[k] || '').length && k !== 'redirect' ? 'lack' : ''}"><span>${n}${ai.includes(k) ? ' <span class="ai">已识别</span>' : ''}</span>${ctl}</label>`;
-  const gates = Object.keys(V.GATES);
-  return flow(c) + `<div class="desk">
-    <div class="card"><h2>通知原文</h2><label class="field">粘贴收到的通知<textarea id="noticeText" style="min-height:190px" ${canNew ? '' : 'disabled'}>${esc(has && c.status !== 'withdrawn' ? c.raw : rawText)}</textarea></label><p class="error">${esc(error)}</p><button type="button" class="btn ${has && c.status !== 'withdrawn' ? '' : 'primary'}" style="margin-top:12px" data-act="parse" ${canNew ? '' : 'disabled'}>${c.status === 'draft' ? '重新识别' : '识别通知'}</button>${canOps() ? '' : '<p class="muted">当前角色仅可查看。切换到“超级管理员”或“运营管理员”可修改。</p>'}</div>
-    <div class="card"><h2>调整内容</h2>${!has ? '<p class="muted">识别通知后，在这里逐项核对，核对无误后可直接发布至客商端与公告列表。</p>' : `<div class="stack">${f('point', '调整入口', opt('point', gates, '请选择入口'))}${f('action', '动作', opt('action', ['仅限指定展会', '关闭'], '请选择动作'))}${c.action === '仅限指定展会' ? `<div class="field"><span>准许入场的展会${ai.includes('allow') ? ' <span class="ai">已识别</span>' : ''}</span><div class="checks">${Object.keys(V.EVENTS).map(e => `<label><input type="checkbox" data-allow="${esc(e)}" style="width:auto;min-height:0" ${c.allow.includes(e) ? 'checked' : ''} ${dis}> ${esc(e)}</label>`).join('')}</div></div>` : ''}${f('redirect', '受限展会改走', opt('redirect', gates.filter(g => g !== c.point), '由系统计算'))}${f('day', '日期', opt('day', ['今天', '明天'], '请选择日期'))}<div class="two">${f('start', '开始', `<input data-f="start" value="${esc(c.start)}" placeholder="08:30" ${dis}>`)}${f('end', '结束', `<input data-f="end" value="${esc(c.end)}" placeholder="11:00" ${dis}>`)}</div>${f('reason', '原因', `<input data-f="reason" value="${esc(c.reason || '')}" placeholder="例如：入场人流较多" ${dis}>`)}${f('source', '来源', `<input data-f="source" value="${esc(c.source || '')}" placeholder="例如：场馆交通组织" ${dis}>`)}<label class="checks"><input type="checkbox" data-urgent ${c.urgent ? 'checked' : ''} ${dis}> 紧急公告，在客商手机上弹出</label></div>
-    ${can ? `<p class="muted" id="lack">${lack.length ? '还需补充：' + lack.join('、') : '内容已填完整，确认试算无误后可直接发布。'}</p><button type="button" class="btn primary" data-act="publishChange">确认并直接发布</button>` : c.status === 'published' ? `<div class="row wrap" style="margin-top:12px"><button type="button" class="btn danger" data-act="withdraw" ${canOps() ? '' : 'disabled'}>撤回此调整</button><button type="button" class="btn" data-page="records">查看操作记录</button></div>` : `<button type="button" class="btn" style="margin-top:12px" data-page="records">查看操作记录</button>`}`}</div>
-    <div class="stack" id="result">${result(c)}</div>
-  </div>`;
-}
-function result(c) { return `${sign(c)}${complete(c) ? `<button type="button" class="btn" data-page="trial">查看全部试算结果</button><div class="card"><h2>公告预览</h2>${preview(c)}</div>` : ''}`; }
-function touch() { V.write(db); const l = V.missing(db.change), n = $('#lack'); if (n) n.textContent = l.length ? '还需补充：' + l.join('、') : '内容已填完整，确认试算无误后可直接发布。'; $('#result').innerHTML = result(db.change); }
-function trial() {
-  const c = change();
-  if (!complete(c)) return `<div class="card"><p>先填写调整的入口、动作和时间，再查看试算。</p><button type="button" class="btn" data-page="change">去填写</button></div>`;
-  const rows = [], times = [...new Set([V.venue.open, V.clock(Math.max(V.min(V.venue.open), V.min(c.end) - 1)), c.end])];
-  for (const [e, x] of Object.entries(V.EVENTS)) for (const h of x.halls) for (const m of Object.keys(V.METHODS)) for (const t of times) {
-    const q = { mode: 'in', event: e, hall: h, method: m, day: c.day, time: t }, o = V.route(q, null, 0), n = V.route(q, c, 0), w = r => r.ok ? `${r.head}，${r.duration} 分钟` : r.title;
-    rows.push({ q, a: w(o), b: w(n), hot: w(o) !== w(n) });
-  }
-  const hot = rows.filter(r => r.hot);
-  return `<div class="row"><p>共试算 ${rows.length} 种情况，<b>${hot.length} 种路线有变化</b>。</p><button type="button" class="btn" data-page="change">返回临时调整</button></div><div class="card" style="padding:0"><table><tr><th>展会</th><th>展馆</th><th>到达方式</th><th>时间</th><th>调整前</th><th>调整后</th></tr>${[...hot, ...rows.filter(r => !r.hot)].map(r => `<tr class="${r.hot ? 'hot' : ''}"><td>${esc(r.q.event)}</td><td>${esc(r.q.hall)}</td><td>${esc(r.q.method)}</td><td>${esc(r.q.time)}</td><td>${esc(r.a)}</td><td>${esc(r.b)}</td></tr>`).join('')}</table></div>`;
-}
-function records() {
-  return `<div class="toolbar"><label class="field">筛选记录<input id="recordFilter" value="${esc(recordFilter)}" placeholder="动作或内容关键字"></label><button type="button" class="btn small" data-act="clearFilter">清除筛选</button><button type="button" class="btn small" data-page="change">返回临时调整</button></div><div id="recordList"></div>`;
-}
-function renderRecordList() {
-  const x = $('#recordList'); if (!x) return;
-  const rows = db.history.filter(h => !recordFilter || `${h.action} ${h.detail}`.includes(recordFilter));
-  x.innerHTML = rows.length ? `<div class="records">${rows.map(h => `<div class="record"><div><b>${esc(h.action)}</b><p class="tiny">${esc(h.detail)}${h.time ? ' · ' + esc(h.time) : ''}</p></div><span class="pill">v${h.version}</span></div>`).join('')}</div>` : `<div class="card"><p>${db.history.length ? '没有匹配记录' : '暂无操作记录'}</p></div>`;
+  const pts = (V.venue.points || []).filter(p => p.type !== 'hub' && p.type !== 'start' && p.name);
+  if (!pts.length) return '<div class="sign"><p>当前场馆暂无点位数据。</p></div>';
+  const ms = Object.keys(V.METHODS);
+  const ev = V.venue.events.find(e => e.halls.some(hid => V.byId(V.venue, hid)?.name === trialPoint));
+  const q = { mode: 'in', event: ev?.name || '', hall: trialPoint, point: trialPoint, method: ms.length ? trialMethod : '', day: '今天', time: trialTime };
+  const r = V.route(q, null, db.version);
+  const o = (id, list, cur) => `<select data-trial="${id}" aria-label="${{ point: '目标点位', method: '出行方式' }[id]}">${list.map(x => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
+  return `<div class="sign"><div class="row wrap">${o('point', pts.map(p => p.name), trialPoint)}${ms.length ? o('method', ms, trialMethod) : ''}</div><div style="margin-top:14px">${r.ok ? (r.textOnly
+    ? `<h2>前往 ${esc(r.head)}</h2>${r.location ? `<p>位置：${esc(r.location)}</p>` : ''}<p style="color:#fff;margin-top:6px">${esc(r.guide)}</p>${r.tempGuide ? `<div class="was" style="margin-top:6px">临时提示：${esc(r.tempGuide)}</div>` : ''}`
+    : `<h2>走${esc(r.head)}</h2>${r.changed ? `<div class="was">${esc(r.tempGuide || ('原来走' + r.oldGate))}</div>` : '<p>按常规路线通行</p>'}<p>${esc(q.method)}到 ${esc(q.hall)}，约 ${r.duration} 分钟</p>`) : `<h2>${esc(r.title)}</h2><p>${esc(r.text)}</p>`}</div><div class="mapbox">${V.map({ lit: [trialPoint], route: r.ok ? r : null })}</div></div>`;
 }
 
 /* ---------- 4. 知识库（通用 TXT/PDF 文档上传 + 场馆自动同步 + 问答纠偏条目） ---------- */
@@ -315,7 +276,6 @@ function sessionsView() {
 /* ---------- 6. 公告管理（列表发布与管理，客商端实时查看） ---------- */
 function announcementsView() {
   const list = db.announcements || [];
-  const c = change();
   const filtered = list.filter(a => noticeFilter === 'all' || a.status === noticeFilter);
   return `<div class="grid" style="grid-template-columns:380px minmax(0,1fr)">
     <div class="card">
@@ -338,18 +298,13 @@ function announcementsView() {
     </div>
     <div class="card">
       <div class="row" style="margin-bottom:12px">
-        <h2>公告列表（${list.length + (c.status === 'published' ? 1 : 0)}）</h2>
+        <h2>公告列表（${list.length}）</h2>
         <select id="noticeFilter" class="role" style="min-height:32px;padding:4px 8px">
           <option value="all" ${noticeFilter === 'all' ? 'selected' : ''}>全部状态</option>
           <option value="published" ${noticeFilter === 'published' ? 'selected' : ''}>已发布</option>
           <option value="withdrawn" ${noticeFilter === 'withdrawn' ? 'selected' : ''}>已下架</option>
         </select>
       </div>
-      ${c.status === 'published' ? `<div class="note" style="margin-bottom:12px">
-        <div class="row"><b>[路线临时调整] ${esc(V.notice(c).title)}</b><span class="pill warn">生效中</span></div>
-        <p class="tiny">${esc(V.notice(c).when)} · ${esc(V.notice(c).what)}${esc(V.notice(c).how)}</p>
-        <button type="button" class="btn small" style="margin-top:6px" data-page="change">前往临时调整管理</button>
-      </div>` : ''}
       <div class="records">
         ${filtered.length ? filtered.map(a => `<div class="record" style="align-items:start">
           <div style="flex:1;min-width:0">
@@ -374,7 +329,7 @@ function announcementsView() {
 
 /* ---------- 7. 现场服务（路线查询 + 求助处理） ---------- */
 function lookup() {
-  return `<div class="grid"><div class="card"><h2>现场路线查询</h2><p>选择客商要去的展会和到达时间，查询结果与客商手机端保持完全一致。</p><a href="客户端原型.html">打开客商端核对</a></div>${sign(change().status === 'published' ? change() : { status: 'none' })}</div>`;
+  return `<div class="grid"><div class="card"><h2>现场路线与点位查询</h2><p>选择客商要去的展馆、入口或服务设施，有图纸连线时展示最短路线，无连线时自动展示该点位的文字走法与位置说明，与客商端保持完全一致。</p><a href="客户端原型.html">打开客商端核对</a></div>${sign()}</div>`;
 }
 function helps() {
   return `<div class="toolbar"><label class="field">筛选求助<select id="helpFilter"><option value="all" ${helpFilter === 'all' ? 'selected' : ''}>全部</option><option value="pending" ${helpFilter === 'pending' ? 'selected' : ''}>待处理</option><option value="resolved" ${helpFilter === 'resolved' ? 'selected' : ''}>已解决</option></select></label></div><div id="helpList"></div>`;
@@ -484,15 +439,12 @@ function render(force) {
   $('#role').value = role;
   document.querySelectorAll('.side nav button').forEach(x => x.classList.toggle('on',
     x.dataset.page === page ||
-    (page === 'trial' && x.dataset.page === 'change') ||
-    (page === 'records' && x.dataset.page === 'change') ||
     (['lookup', 'helps'].includes(page) && x.dataset.page === 'service')
   ));
-  const views = { overview, events: eventsView, change: changeView, trial, records, knowledge, sessions: sessionsView, announcements: announcementsView, service, lookup, helps, accounts: accountsView };
+  const views = { overview, events: eventsView, knowledge, sessions: sessionsView, announcements: announcementsView, service, lookup, helps, accounts: accountsView };
   if (page === 'events' && $('#editor') && force !== true) return;
   $('#content').innerHTML = views[page]();
   if (page === 'events') Editor.mount($('#editor'), { db: () => db, notify, log, done: () => render(true) });
-  if (page === 'records') renderRecordList();
   if (page === 'helps' || (page === 'service' && serviceTab === 'helps')) renderHelpList();
 }
 function navigate(x) { if (!(x in titles)) return; page = x; error = ''; render(); }
@@ -667,32 +619,6 @@ document.addEventListener('click', e => {
       log('新增用户账号', `${name}（${phone}）`);
       save(); notify('用户账号已添加'); break;
     }
-    case 'parse': {
-      if (!canOps()) return;
-      const raw = $('#noticeText').value.trim(), p = V.parse(raw);
-      if (!p.fields.point) { error = '没有识别出入口名称，请检查通知里是否写了入口。'; $('.error').textContent = error; return; }
-      error = ''; rawText = raw;
-      db.change = { ...p.fields, status: 'draft', raw, reason: '', source: '', urgent: false, filled: p.filled };
-      log('创建临时调整草稿', V.notice(db.change).title);
-      save(); notify('已识别 ' + p.filled.length + ' 项，核对后可直接发布'); break;
-    }
-    case 'publishChange': {
-      const c = change();
-      if (!canOps() || c.status !== 'draft') return;
-      const m = V.missing(c);
-      if (m.length) { error = '还不能发布，请补充：' + m.join('、'); render(); return; }
-      error = ''; db.version++; c.status = 'published';
-      log('发布临时调整', V.notice(c).title);
-      save(); notify('临时调整已直接发布，客商端路线与公告已生效'); break;
-    }
-    case 'withdraw': {
-      if (!canOps() || change().status !== 'published') return;
-      if (!confirm('撤回这条临时调整？客商会看到撤回提示，路线恢复原样。')) return;
-      db.version++; db.change.status = 'withdrawn';
-      log('撤回临时调整', '恢复日常路线规则');
-      save(); notify('已撤回并恢复原路线'); break;
-    }
-    case 'clearFilter': recordFilter = ''; $('#recordFilter').value = ''; renderRecordList(); break;
     case 'resolveHelp': {
       if (!canStaff()) return;
       const text = $('#helpReply')?.value.trim();
@@ -715,15 +641,12 @@ document.addEventListener('click', e => {
 $('#role').addEventListener('change', e => { role = e.target.value; error = ''; render(); });
 
 document.addEventListener('input', e => {
-  if (e.target.id === 'recordFilter') { recordFilter = e.target.value.trim(); renderRecordList(); }
   if (e.target.id === 'sessionFilter') { sessionFilter = e.target.value.trim(); render(); }
   if (e.target.id === 'accountSearch') { accountSearch = e.target.value.trim(); render(); }
-  const k = e.target.dataset.f;
-  if (['reason', 'source'].includes(k) && change().status === 'draft') { db.change[k] = e.target.value; touch(); }
 });
 
 document.addEventListener('change', e => {
-  const t = e.target, d = t.dataset, c = db.change;
+  const t = e.target, d = t.dataset;
   if (t.id === 'kbFile' && t.files?.[0]) {
     const file = t.files[0];
     const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
@@ -750,28 +673,9 @@ document.addEventListener('change', e => {
   if (t.id === 'noticeFilter') { noticeFilter = t.value; render(); return; }
   if (t.id === 'helpFilter') { helpFilter = t.value; renderHelpList(); return; }
   if (d.trial) {
-    if (d.trial === 'event') trialEvent = t.value;
+    if (d.trial === 'point') trialPoint = t.value;
     else if (d.trial === 'method') trialMethod = t.value;
-    else trialTime = t.value;
     render(); return;
-  }
-  if (c.status === 'draft' && canOps() && (d.f || d.allow || 'urgent' in d)) {
-    if (d.allow) c.allow = t.checked ? [...c.allow, d.allow] : c.allow.filter(x => x !== d.allow);
-    else if ('urgent' in d) c.urgent = t.checked;
-    else {
-      let v = t.value.trim();
-      if (['start', 'end'].includes(d.f) && v && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(v)) { notify('时间请按 08:30 的格式填写'); v = ''; }
-      c[d.f] = v; c.filled = (c.filled || []).filter(x => x !== d.f);
-    }
-    error = '';
-    if (t.matches('input[data-f]')) {
-      t.value = c[d.f];
-      const l = t.closest('.field');
-      l.classList.toggle('lack', !c[d.f]);
-      l.querySelector('.ai')?.remove();
-      touch(); return;
-    }
-    save(); return;
   }
 });
 

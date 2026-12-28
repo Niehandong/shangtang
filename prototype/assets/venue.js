@@ -2,20 +2,34 @@
    会场 = 点位 + 通路 + 展会，全部由后台配置；这里只有两份演示数据，没有写死的路线。 */
 window.V = (() => {
   'use strict';
-  const KEY = 'zhanxing_demo_v3', clone = x => JSON.parse(JSON.stringify(x));
+  const KEY = 'zhanxing_demo_v4', clone = x => JSON.parse(JSON.stringify(x));
   const nowStr = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
-  const TYPES = { hall: '展馆', gate: '入口', start: '到达点', hub: '通道点' };
+  const TYPES = { hall: '展馆', gate: '入口', start: '到达点', service: '服务设施', hub: '通道点' };
+  const PT_STATUS = { normal: '正常', diverted: '临时分流', closed: '临时封闭' };
 
   /* ---------- 演示会场一：国展，四叶草布局 ---------- */
   function cloverVenue() {
     const at = (a, r) => { const t = (a - 90) * Math.PI / 180; return [Math.round((200 + r * Math.cos(t)) * 10) / 10, Math.round((200 + r * Math.sin(t)) * 10) / 10]; };
     const arc = (a, b, r) => { const d = ((b - a) % 360 + 540) % 360 - 180, n = Math.max(1, Math.round(Math.abs(d) / 8)); return Array.from({ length: n + 1 }, (_, i) => at(a + d * i / n, r)); };
     const LEAF = 'M 4 -62 H 28 L 62 -98 V -150 Q 62 -175 37 -175 H 4 Z', points = [], links = [];
-    const add = (id, type, name, p, o) => points.push({ id, type, name, x: p[0], y: p[1], ...o });
+    const add = (id, type, name, p, o) => points.push({ id, type, name, x: p[0], y: p[1], location: '', guide: '', status: 'normal', tempGuide: '', ...o });
     const link = (a, b, min, via) => links.push({ id: a + '-' + b, a, b, min, dir: 'both', via: via || [] });
-    ['2.1H', '1.1H', '8.1H', '7.1H', '6.1H', '5.1H', '4.1H', '3H'].forEach((h, i) => { const rot = 45 + Math.floor(i / 2) * 90, p = at(rot + (i % 2 ? 15.6 : -15.6), 122); add(h, 'hall', h, p, { shape: LEAF, rot, flip: !(i % 2), ox: p[0], oy: p[1] }); });
-    const up = points.find(p => p.id === '4.1H'); points.push({ ...up, id: '4.2H', name: '4.2H' });
-    [['N', '北登录厅', 0, 48, 5], ['E', '东入口大厅', 90, 8, -15], ['S', '南入口大厅', 180, 54, 5], ['W', '西入口大厅', 270, -8, -15]].forEach(([k, n, a, lx, ly]) => { add('g' + k, 'gate', n, at(a, 150), { lx, ly, tip: '安检、登录' }); add('r' + k, 'hub', '中央圆环', at(a, 50), { tip: '沿圆环走，看馆号标识' }); });
+    const hallGuides = {
+      '1.1H': ['1 层东侧', '从东入口大厅或北登录厅安检入场后，沿中央圆环向东步行约 4 分钟即达 1.1H 馆。'],
+      '2.1H': ['1 层东北侧', '地铁 17 号线至北登录厅入场最近，过安检沿中央圆环向东北步行约 4 分钟即达。'],
+      '3H': ['1 层西北侧', '从北登录厅或西入口大厅入场，沿 8 米层中央圆环向西北方向步行约 4-5 分钟。'],
+      '4.1H': ['1 层西侧', '地铁 2 号线 5 号口直达西入口大厅，安检后经中央圆环西侧步行约 4 分钟即达 4.1H 馆。'],
+      '4.2H': ['2 层西侧（16 米层）', '从西入口大厅入场至中央圆环，乘西侧扶梯上至 16 米层即达 4.2H 馆。'],
+      '5.1H': ['1 层西南侧', '地铁 2 号线 4/5 号口至西入口或南入口入场，沿中央圆环向西南步行约 5 分钟。'],
+      '6.1H': ['1 层南侧', '自驾停南广场停车场后走南入口大厅，过安检沿中央圆环向南步行约 4 分钟。'],
+      '7.1H': ['1 层东南侧', '从南入口大厅或东入口大厅入场，沿中央圆环向东南步行约 4 分钟。'],
+      '8.1H': ['1 层东侧', '网约车东广场下客走东入口大厅，过安检沿中央圆环向东南步行约 4 分钟。']
+    };
+    ['2.1H', '1.1H', '8.1H', '7.1H', '6.1H', '5.1H', '4.1H', '3H'].forEach((h, i) => { const rot = 45 + Math.floor(i / 2) * 90, p = at(rot + (i % 2 ? 15.6 : -15.6), 122); const [location, guide] = hallGuides[h] || ['', '']; add(h, 'hall', h, p, { shape: LEAF, rot, flip: !(i % 2), ox: p[0], oy: p[1], location, guide }); });
+    const up = points.find(p => p.id === '4.1H'); points.push({ ...up, id: '4.2H', name: '4.2H', location: hallGuides['4.2H'][0], guide: hallGuides['4.2H'][1] });
+    [['N', '北登录厅', 0, 48, 5, '北侧 8 米层', '地铁 17 号线诸光路站步行约 6 分钟可达北登录厅安检口。'], ['E', '东入口大厅', 90, 8, -15, '东侧 8 米层', '网约车东广场上下客点步行约 3 分钟可达东入口大厅。'], ['S', '南入口大厅', 180, 54, 5, '南侧 8 米层', '南广场停车场步行约 5 分钟可达南入口大厅。'], ['W', '西入口大厅', 270, -8, -15, '西侧 8 米层', '地铁 2 号线 5 号口出站步行约 4 分钟直达西入口大厅。']].forEach(([k, n, a, lx, ly, location, guide]) => { add('g' + k, 'gate', n, at(a, 150), { lx, ly, tip: '安检、登录', location, guide }); add('r' + k, 'hub', '中央圆环', at(a, 50), { tip: '沿圆环走，看馆号标识', location: '8 米层中央圆环' }); });
+    add('sv1', 'service', '西侧总服务台与寄存处', at(270, 92), { location: '8 米层中央圆环西侧', guide: '从西入口大厅安检进入后直行约 2 分钟，位于 8 米层中央圆环西侧，提供行李寄存、问询与失物招领。' });
+    add('sv2', 'service', '商业广场餐饮区', [200, 200], { location: '中央商业广场（圆环中心）', guide: '从任意展馆出来走至 8 米层中央圆环，向圆环中心商业广场步行 2 分钟即达各层餐饮区。' });
     [['gW', 'rW', 3], ['gS', 'rS', 2], ['gN', 'rN', 2], ['gE', 'rE', 2]].forEach(x => link(...x));
     [['rN', 'rE', 0, 90], ['rE', 'rS', 90, 180], ['rS', 'rW', 180, 270], ['rW', 'rN', 270, 360]].forEach(([a, b, x, y]) => link(a, b, 3, arc(x, y, 50)));
     const A = { N: 0, E: 90, S: 180, W: 270 }, H = { '2.1H': 29.4, '1.1H': 60.6, '8.1H': 119.4, '7.1H': 150.6, '6.1H': 209.4, '5.1H': 240.6, '4.1H': 299.4, '4.2H': 299.4, '3H': 330.6 };
@@ -37,9 +51,9 @@ window.V = (() => {
       booths: '云杉医疗,医疗健康展,1.1H,1.1A2-01\n和颂影像,医疗健康展,1.1H,1.1B4-03\n澄光康复,医疗健康展,2.1H,2.1C1-06\n禾木护理,医疗健康展,2.1H,2.1A5-02\n青木家居,家居生活展,5.1H,5.1B3-02\n南枝照明,家居生活展,5.1H,5.1A1-08\n素白陶瓷,家居生活展,6.1H,6.1C2-04\n半山织物,家居生活展,6.1H,6.1B6-01\n星际制造,智能制造展,4.1H,4.1B2-03\n衡准传感,智能制造展,4.1H,4.1A6-05\n北辰机器人,智能制造展,3H,3A4-01\n启元数控,智能制造展,4.2H,4.2C3-07'
     };
   }
-  /* ---------- 演示会场二：一字排开的展馆，说明换会场只需换数据 ---------- */
+  /* ---------- 演示会场二：一字排开的展馆 ---------- */
   function rowVenue() {
-    const P = (id, type, name, x, y, o) => ({ id, type, name, x, y, ...o }), L = (a, b, min, dir = 'both') => ({ id: a + '-' + b, a, b, min, dir, via: [] });
+    const P = (id, type, name, x, y, o) => ({ id, type, name, x, y, location: '', guide: '', status: 'normal', tempGuide: '', ...o }), L = (a, b, min, dir = 'both') => ({ id: a + '-' + b, a, b, min, dir, via: [] });
     return {
       name: '滨江会议中心（示例）', address: '滨江路 88 号', hotline: '400-000-0000', desk: '主通道中段', open: '09:30', close: '18:00', exit: '19:00', image: '',
       intro: '滨江会议中心为一字排开的单层展馆布局，A1 至 B1 馆由主通道直接相连，步行换馆仅需 2-6 分钟。',
@@ -49,13 +63,40 @@ window.V = (() => {
         { id: 'cf_row1', label: '停车收费', content: 'P1 停车场前 2 小时免费，后续每小时 10 元，当日封顶 60 元。' }
       ],
       updatedAt: '2026-12-28 08:30',
-      points: [P('A1', 'hall', 'A1 馆', 65, 125, { w: 80, h: 100 }), P('A2', 'hall', 'A2 馆', 155, 125, { w: 80, h: 100 }), P('A3', 'hall', 'A3 馆', 245, 125, { w: 80, h: 100 }), P('B1', 'hall', 'B1 馆', 335, 125, { w: 80, h: 100 }),
+      points: [
+        P('A1', 'hall', 'A1 馆', 65, 125, { w: 80, h: 100, location: '1 层西侧', guide: '地铁滨江站 B 口走 1 号门安检入场，沿主通道向左走 2 分钟即达 A1 馆。' }),
+        P('A2', 'hall', 'A2 馆', 155, 125, { w: 80, h: 100, location: '1 层中偏西', guide: '从 1 号门入场直行至主通道，步行约 2 分钟即达 A2 馆。' }),
+        P('A3', 'hall', 'A3 馆', 245, 125, { w: 80, h: 100, location: '1 层中偏东', guide: '从 2 号门入场直行至主通道，步行约 2 分钟即达 A3 馆。' }),
+        P('B1', 'hall', 'B1 馆', 335, 125, { w: 80, h: 100, location: '1 层东侧', guide: '自驾停 P1 停车场走 2 号门入场，沿主通道向右步行 2 分钟即达 B1 馆。' }),
         P('c1', 'hub', '主通道', 65, 220), P('c2', 'hub', '主通道', 155, 220), P('c3', 'hub', '主通道', 245, 220), P('c4', 'hub', '主通道', 335, 220),
-        P('d1', 'gate', '1 号门', 110, 290, { lx: 34, ly: 5 }), P('d2', 'gate', '2 号门', 290, 290, { lx: 34, ly: 5 }),
-        P('s1', 'start', '滨江站 B 口', 50, 370, { method: '地铁' }), P('s2', 'start', '滨江路公交站', 200, 370, { method: '公交' }), P('s3', 'start', 'P1 停车场', 350, 370, { method: '自驾' })],
+        P('d1', 'gate', '1 号门', 110, 290, { lx: 34, ly: 5, location: '南广场西侧', guide: '地铁滨江站 B 口出站步行 3 分钟即达 1 号门。' }),
+        P('d2', 'gate', '2 号门', 290, 290, { lx: 34, ly: 5, location: '南广场东侧', guide: 'P1 停车场出口步行 3 分钟即达 2 号门。' }),
+        P('s1', 'start', '滨江站 B 口', 50, 370, { method: '地铁' }), P('s2', 'start', '滨江路公交站', 200, 370, { method: '公交' }), P('s3', 'start', 'P1 停车场', 350, 370, { method: '自驾' })
+      ],
       links: [L('c1', 'c2', 2), L('c2', 'c3', 2), L('c3', 'c4', 2), L('c1', 'A1', 1), L('c2', 'A2', 1), L('c3', 'A3', 1), L('c4', 'B1', 1), L('d1', 'c1', 1), L('d1', 'c2', 1), L('d2', 'c3', 1), L('d2', 'c4', 1), L('s1', 'd1', 3), L('s1', 'd2', 7), L('s2', 'd1', 4), L('s2', 'd2', 4), L('s3', 'd2', 3), L('s3', 'd1', 7)],
       events: [{ name: '文创博览会', halls: ['A1', 'A2'], gates: [] }, { name: '食品饮料展', halls: ['A3', 'B1'], gates: [] }],
       booths: '拾光文具,文创博览会,A1 馆,A1-012\n山野茶坊,食品饮料展,A3 馆,A3-105'
+    };
+  }
+  /* ---------- 演示会场三：纯点位文字指引示例（无图纸连线也可直接导航） ---------- */
+  function simpleVenue() {
+    const P = (id, type, name, x, y, location, guide, o = {}) => ({ id, type, name, x, y, location, guide, status: 'normal', tempGuide: '', ...o });
+    return {
+      name: '未来科技中心（纯点位示例）', address: '高新区科创大道 166 号', hotline: '021-88990000', desk: '一层中庭大堂', open: '09:00', close: '17:30', exit: '18:30', image: '',
+      intro: '本场馆未绘制拓扑连线，仅维护各点位位置与文字走法说明，客商查路线或问 AI 助手均可直接获得清晰的文字指引。',
+      services: '一层中庭大堂设有签到台、寄存处与茶歇区；二层报告厅外设有母婴室与卫生间。',
+      tempNote: '目前各楼层正常开放。',
+      customFields: [{ id: 'cf_s1', label: '接驳班车', content: '地铁 9 号线科创站 2 号口每 15 分钟有一班免费接驳车直达主入口。' }],
+      updatedAt: '2026-12-28 09:00',
+      points: [
+        P('mh', 'hall', '主论坛报告厅', 140, 140, '2 层东侧', '从南门主入口进入一层中庭大堂，乘右侧扶梯上至 2 层，沿“主论坛”地贴向东步行约 2 分钟即达。'),
+        P('eh', 'hall', 'AI 体验展区', 260, 140, '1 层西侧', '从南门主入口安检进场后，在一层中庭大堂左转直行 50 米即达 AI 体验展区。'),
+        P('gt1', 'gate', '南门主入口', 200, 290, '1 层南广场', '地铁 9 号线科创站 2 号口乘接驳车或步行 8 分钟即达南门主入口；网约车可直接定位“未来科技中心南门”。'),
+        P('sv_reg', 'service', '嘉宾签到与寄存台', 200, 210, '1 层中庭大堂正中', '通过南门主入口安检后正前方 20 米即达，支持扫码领证与随身行李寄存。')
+      ],
+      links: [],
+      events: [{ name: 'AI 开发者峰会', halls: ['mh', 'eh'], gates: ['gt1'] }],
+      booths: '商汤展台,AI 开发者峰会,AI 体验展区,T01\n星火大模型,AI 开发者峰会,AI 体验展区,T02'
     };
   }
   const blankVenue = name => ({ name: name || '新会场', address: '', hotline: '', desk: '', open: '09:00', close: '17:00', exit: '18:00', image: '', intro: '', services: '', tempNote: '', customFields: [], updatedAt: nowStr(), points: [], links: [], events: [], booths: '' });
@@ -105,7 +146,7 @@ window.V = (() => {
     version: 1, change: { status: 'none' }, trips: [], helps: [], history: [],
     knowledge: baseKnowledge(), announcements: baseAnnouncements(), sessions: baseSessions(),
     admins: baseAdmins(), accounts: baseAccounts(), session: null, readVersion: 0, readNoticeIds: [],
-    venueId: 'necc', venues: [wrap('necc', cloverVenue()), wrap('row', rowVenue())]
+    venueId: 'necc', venues: [wrap('necc', cloverVenue()), wrap('row', rowVenue()), wrap('simple', simpleVenue())]
   });
   let memory = initial(), ven = memory.venues[0].live, venId = 'necc';
   const seat = d => { const w = d.venues.find(v => v.id === d.venueId) || d.venues[0]; ven = w.live; venId = w.id; return d; };
@@ -142,47 +183,78 @@ window.V = (() => {
       }
     }
   }
-  const TIP = { start: '从这里出发', gate: '从这里进场', hub: '按标识继续走', hall: '到达目标展馆' };
+  const TIP = { start: '从这里出发', gate: '从这里进场', hub: '按标识继续走', hall: '到达目标展馆', service: '到达服务点位' };
+  function textFallback(base, target, v, extraNote = '') {
+    if (!target) return { ...base, ok: false, title: '未找到目标点位', text: '请重新选择展馆或点位，或联系现场工作人员。' };
+    const guide = target.guide || target.tip || (v.intro ? `请按场馆指引前往 ${target.name}。${v.intro}` : `请按现场导引牌前往 ${target.name}，如需帮助可咨询 ${v.desk || '现场服务台'}。`);
+    const closedGates = of(v, 'gate').filter(g => g.status && g.status !== 'normal');
+    const warnParts = [];
+    if (target.status && target.status !== 'normal') warnParts.push(`${target.name}当前状态：${PT_STATUS[target.status] || target.status}${target.tempGuide ? '（' + target.tempGuide + '）' : ''}`);
+    closedGates.forEach(g => { if (g.id !== target.id) warnParts.push(`${g.name}${PT_STATUS[g.status] || ''}${g.tempGuide ? '：' + g.tempGuide : ''}`); });
+    if (extraNote) warnParts.push(extraNote);
+    const steps = [];
+    if (target.location) steps.push(['点位位置', target.location]);
+    steps.push(['路线文字指引', guide]);
+    if (warnParts.length) steps.push(['临时调整提示', warnParts.join('；')]);
+    return { ...base, ok: true, textOnly: true, head: target.name, location: target.location || '', guide, status: target.status || 'normal', tempGuide: warnParts.join('；'), changed: warnParts.length > 0, steps, legs: [], duration: 0, targetId: target.id, nodes: null };
+  }
   function route(q, c, version, v = ven) {
-    const mode = q.mode || 'in', t = min(q.time), base = { mode, version, q: { ...q } }, no = (title, text) => ({ ...base, ok: false, title, text });
-    const hall = v.points.find(p => p.type === 'hall' && p.name === (mode === 'out' ? q.from : q.hall)), from = v.points.find(p => p.type === 'hall' && p.name === q.from);
-    const starts = of(v, 'start').filter(p => p.method === q.method).map(p => p.id), ev = v.events.find(e => e.name === q.event);
-    if (!hall || (mode === 'swap' && !from) || (mode === 'in' && !ev) || (mode !== 'swap' && !starts.length)) return no('这条路线需要重新选择', '会场信息有更新，请重新选择展会、展馆和出行方式。');
-    if (mode === 'swap' && from.id === hall.id) return no('你已经在这个展馆', '请选择另一个目标展馆。');
+    const mode = q.mode || 'in', t = min(q.time || v.open), base = { mode, version, q: { ...q } }, no = (title, text) => ({ ...base, ok: false, title, text });
+    const targetName = mode === 'out' ? q.from : (q.point || q.hall);
+    const hall = v.points.find(p => p.name === targetName) || v.points.find(p => p.type === 'hall' && p.name === targetName);
+    const from = v.points.find(p => p.name === q.from);
+    const starts = of(v, 'start').filter(p => !q.method || p.method === q.method).map(p => p.id), ev = v.events.find(e => e.name === q.event);
+    const open = min(v.open), close = min(v.close), exit = min(v.exit || v.close);
+    if (!hall) return no('这条路线需要重新选择', '会场点位有更新，请重新选择目标展馆或点位。');
+    if (mode === 'swap' && from && from.id === hall.id) return no('你已经在这个展馆', '请选择另一个目标展馆。');
+    // 若当前场馆无拓扑连线，或目标不是展馆/缺少到达点，直接降级为点位文字指引
+    const hasLinks = (v.links || []).some(l => !l.off);
+    if (!hasLinks || hall.type !== 'hall' || (mode !== 'swap' && !starts.length)) {
+      if (t < open || t > (mode === 'out' ? exit : close)) return no('这个时间展馆不开放', `开放时间为 ${v.open} 到 ${v.close}，请换个时间。`);
+      return textFallback(base, hall, v);
+    }
     const build = path => {
       const dur = path.reduce((s, x) => s + (x.link ? Number(x.link.min) : 0), 0), steps = [], legs = [];
-      path.forEach((x, i) => { const p = byId(v, x.id), m = x.link ? Number(x.link.min) : 0; if (i) legs[legs.length - 1] += m; if (p.type === 'hub' && (!p.name || steps.at(-1)[0] === p.name)) return; const edge = i === 0 || i === path.length - 1; const tip = mode === 'in' ? p.tip || TIP[p.type] : p.type === 'hall' && i === 0 ? '从展馆内门出来' : p.type === 'gate' ? '按出口标识离场' : p.type === 'start' ? '到达' + q.method : edge ? '到达目标展馆' : p.tip || TIP[p.type]; steps.push([p.name, tip]); legs.push(0); });
+      path.forEach((x, i) => { const p = byId(v, x.id), m = x.link ? Number(x.link.min) : 0; if (i) legs[legs.length - 1] += m; if (p.type === 'hub' && (!p.name || steps.at(-1)[0] === p.name)) return; const edge = i === 0 || i === path.length - 1; const tip = mode === 'in' ? (p.tempGuide || p.tip || TIP[p.type]) : p.type === 'hall' && i === 0 ? '从展馆内门出来' : p.type === 'gate' ? '按出口标识离场' : p.type === 'start' ? '到达' + q.method : edge ? '到达目标展馆' : p.tip || TIP[p.type]; steps.push([p.name, tip]); legs.push(0); });
       const gates = path.map(x => byId(v, x.id)).filter(p => p.type === 'gate'), g = mode === 'out' ? gates.at(-1) : gates[0], mid = steps.slice(1, -1)[0];
-      return { duration: dur, steps, legs, head: g ? g.name : mid ? mid[0] : steps.at(-1)[0], gateId: g ? g.id : null, nodes: path };
+      return { duration: dur, steps, legs, head: g ? g.name : mid ? mid[0] : steps.at(-1)[0], gateId: g ? g.id : null, nodes: path, location: hall.location || '', guide: hall.guide || '' };
     };
-    const open = min(v.open), close = min(v.close), exit = min(v.exit || v.close);
     if (mode === 'swap') {
-      const p = search(v, [from.id], [hall.id], x => x.type === 'gate'); if (!p) return no('暂时没有可走的路线', '请到咨询处，或提交人工求助。');
+      if (!from) return textFallback(base, hall, v);
+      const p = search(v, [from.id], [hall.id], x => x.type === 'gate' || x.status === 'closed');
+      if (!p) return textFallback(base, hall, v);
       const r = build(p); return t < open || t + r.duration > close ? no('这个时间展馆不开放', `开放时间为 ${v.open} 到 ${v.close}，请换个时间。`) : { ...base, ok: true, ...r };
     }
     if (mode === 'out') {
-      const p = search(v, [hall.id], starts, () => false); if (!p) return no('暂时没有可走的路线', '请到咨询处，或提交人工求助。');
+      const p = search(v, [hall.id], starts, x => x.status === 'closed');
+      if (!p) return textFallback(base, hall, v);
       const r = build(p); return t < open || t + r.duration > exit ? no('这个时间无法确认离场路线', `离场通道开放到 ${v.exit || v.close}，请联系现场工作人员。`) : { ...base, ok: true, ...r };
     }
-    const allow = ev.gates.length ? ev.gates : of(v, 'gate').map(p => p.id), go = set => search(v, starts, [hall.id], p => p.type === 'gate' && !set.includes(p.id));
-    const p0 = go(allow), old = p0 && build(p0), gid = n => (of(v, 'gate').find(p => p.name === n) || {}).id;
-    const hit = c && c.point && q.day === c.day && t < min(c.end) && t + 60 > min(c.start) && restricted(c, v).includes(q.event);
-    const p1 = !hit ? p0 : go((c.redirect ? [gid(c.redirect)] : allow).filter(g => g !== gid(c.point)));
-    if (!p1) return no('这个时段没有可走的入口', '请到咨询处，或提交人工求助。');
+    const allow = ev && ev.gates.length ? ev.gates : of(v, 'gate').map(p => p.id);
+    const go = (set, ignoreClosed) => search(v, starts, [hall.id], p => (p.type === 'gate' && !set.includes(p.id)) || (!ignoreClosed && p.status === 'closed'));
+    const p0 = go(allow, true), old = p0 && build(p0);
+    const closedIds = of(v, 'gate').filter(g => g.status === 'closed').map(g => g.id);
+    const p1 = go(allow.filter(id => !closedIds.includes(id)), false);
+    if (!p1) return textFallback(base, hall, v);
     const r = build(p1); if (t < open || t + r.duration > close) return no('这个时间不能入场', `${v.open} 到 ${v.close} 开放，请换个时间。`);
-    const changed = !!hit && (!old || old.gateId !== r.gateId);
-    return { ...base, ok: true, ...r, changed, oldGate: old ? old.head : '', oldDuration: old ? old.duration : 0, oldNodes: changed && old ? old.nodes : null };
+    const closedHit = old && closedIds.includes(old.gateId);
+    const closedPt = closedHit ? byId(v, old.gateId) : null;
+    const divertedPt = r.gateId && byId(v, r.gateId)?.status === 'diverted' ? byId(v, r.gateId) : null;
+    const changed = Boolean(closedHit || divertedPt || (hall.status && hall.status !== 'normal'));
+    const tempGuide = [closedPt && `${closedPt.name}临时封闭${closedPt.tempGuide ? '：' + closedPt.tempGuide : ''}`, divertedPt && `${divertedPt.name}临时分流${divertedPt.tempGuide ? '：' + divertedPt.tempGuide : ''}`, hall.status && hall.status !== 'normal' && `${hall.name}${PT_STATUS[hall.status]}${hall.tempGuide ? '：' + hall.tempGuide : ''}`].filter(Boolean).join('；');
+    return { ...base, ok: true, ...r, changed, tempGuide, oldGate: closedHit && old ? old.head : '', oldDuration: old ? old.duration : 0, oldNodes: closedHit && old ? old.nodes : null };
   }
-  /* 发布前检查：stop 必须处理，warn 只提醒 */
-  function check(v, c) {
+  /* 发布前检查：零强制画线门槛，只需场馆名称和基本点位不重名 */
+  function check(v) {
     const stop = [], warn = [], pts = v.points.filter(p => p.type !== 'hub');
-    if (!v.name.trim()) stop.push('还没有填写会场名称'); if (!of(v, 'hall').length) stop.push('还没有展馆'); if (!of(v, 'start').length) stop.push('还没有到达点，例如地铁口或停车场'); if (!v.events.length) stop.push('还没有添加展会');
-    if (pts.some(p => !p.name.trim())) stop.push('有点位没有名称'); of(v, 'start').filter(p => !(p.method || '').trim()).forEach(p => stop.push(`${p.name}没有填写出行方式`));
-    uniq(pts.map(p => p.name).filter((n, i, a) => a.indexOf(n) !== i)).forEach(n => stop.push(`点位名称“${n}”重复`)); uniq(v.events.map(e => e.name).filter((n, i, a) => !n.trim() || a.indexOf(n) !== i)).forEach(n => stop.push(n.trim() ? `展会名称“${n}”重复` : '有展会没有名称'));
+    if (!v.name.trim()) stop.push('还没有填写场馆名称');
+    if (!pts.length) stop.push('请至少添加 1 个点位（如展馆、入口或服务点）');
+    if (pts.some(p => !p.name.trim())) stop.push('有点位没有填写名称');
+    uniq(pts.map(p => p.name).filter((n, i, a) => a.indexOf(n) !== i)).forEach(n => stop.push(`点位名称“${n}”重复`));
+    uniq(v.events.map(e => e.name).filter((n, i, a) => !n.trim() || a.indexOf(n) !== i)).forEach(n => stop.push(n.trim() ? `展会名称“${n}”重复` : '有展会没有名称'));
     if (!(min(v.open) < min(v.close))) stop.push('闭馆时间要晚于开馆时间');
-    const methods = uniq(of(v, 'start').map(p => p.method).filter(Boolean));
-    v.events.forEach(e => { if (!e.halls.length) stop.push(`${e.name}没有选择展馆`); names(v, e.halls).forEach(h => { const bad = methods.filter(m => !route({ event: e.name, hall: h, method: m, day: '', time: v.open }, null, 0, v).ok); if (bad.length && bad.length === methods.length) stop.push(`${e.name}到不了${h}，请补通路`); else if (bad.length) warn.push(`${e.name}去${h}，${bad.join('、')}没有路线`); }); });
-    if (c && ['draft', 'pending', 'published'].includes(c.status)) [c.point, c.redirect].filter(Boolean).forEach(n => { if (!of(v, 'gate').some(p => p.name === n)) stop.push(`临时调整用到了“${n}”，请先处理那条调整`); });
+    const noGuide = pts.filter(p => !p.guide && !v.links.some(l => !l.off && (l.a === p.id || l.b === p.id)));
+    if (noGuide.length) warn.push(`以下点位尚未连线且未填文字指引：${noGuide.slice(0, 4).map(p => p.name).join('、')}${noGuide.length > 4 ? ' 等' : ''}，建议补充文字走法说明`);
     return { stop, warn };
   }
   const live = d => d.change.status === 'published' ? d.change : null;
@@ -232,7 +304,20 @@ window.V = (() => {
       const sc = Math.max(score(item.question, 4), score(item.answer, 1));
       if (sc >= 4) pool.push({ sc, text: item.answer, src: item.source || '知识库' });
     });
-    // 2. 当前场馆自定义信息（修改后自动同步检索）
+    // 2. 当前场馆各点位信息与路线文字指引（含临时封闭/分流状态）
+    (v.points || []).filter(p => p.type !== 'hub' && p.name).forEach(p => {
+      const sc = Math.max(score(p.name, 5), score(p.location || '', 1), score(p.guide || '', 1));
+      if (sc >= 4) {
+        const parts = [];
+        if (p.location) parts.push(`位于${p.location}`);
+        if (p.guide) parts.push(p.guide);
+        else if (p.tip) parts.push(p.tip);
+        if (p.status && p.status !== 'normal') parts.push(`【当前${PT_STATUS[p.status] || p.status}】${p.tempGuide || ''}`);
+        const txt = parts.length ? `${p.name}：${parts.join('。')}` : `${p.name}位于${v.name}内，请按现场导引牌前往。`;
+        pool.push({ sc, text: txt, src: `场馆点位指引 · ${v.name}（${p.name}）`, point: p });
+      }
+    });
+    // 3. 当前场馆自定义信息（修改后自动同步检索）
     const venueEntries = [
       v.tempNote && { label: '场馆临时调整说明', text: v.tempNote, keys: '临时调整变更通知分流管制' },
       v.services && { label: '场馆配套服务', text: v.services, keys: '寄存行李餐饮吃饭无障碍卫生间服务配套' },
@@ -296,19 +381,24 @@ window.V = (() => {
     const v = o.venue || ven, lit = o.lit || [], r = o.route && o.route.ok ? o.route : null, seen = [];
     [...of(v, 'hall')].sort((a, b) => lit.includes(b.name) - lit.includes(a.name)).forEach(p => { if (!seen.some(s => Math.hypot(s.x - p.x, s.y - p.y) < 12)) seen.push(p); });
     let s = `<svg class="vmap" viewBox="${frame(v)}" role="img" aria-label="${r ? '路线示意图，经' + esc(r.head) : '会场示意图'}">`;
+    if (v.image) s += `<image href="${v.image}" x="-20" y="-20" width="440" height="440" preserveAspectRatio="xMidYMid meet" opacity=".45"/>`;
     v.links.forEach(l => { const a = byId(v, l.a), b = byId(v, l.b); if (a && b && !l.off && ![a.type, b.type].some(t => t === 'start' || t === 'hall')) s += `<path class="ring" d="${linkD(v, l)}"/>`; });
     seen.forEach(p => s += hallSvg(p, lit.includes(p.name)));
-    if (r) {
+    if (r && r.nodes && r.nodes.length) {
       const hot = r.changed ? ' hot' : '', a = byId(v, r.nodes[0].id), z = byId(v, r.nodes.at(-1).id), st = r.mode === 'out' ? z : a, d = pathD(v, r.nodes), dot = (x, y, k) => `<circle class="${k}${hot}" cx="${x}" cy="${y}" r="8"/>`;
       if (r.oldNodes) s += `<path class="old" d="${pathD(v, r.oldNodes)}"/>`;
       s += `<path class="way${hot}" pathLength="100" d="${d}"/>`; const [, x0, y0] = d.split(' '); s += st.type === 'start' ? dot(st.x, st.y, 'start') : dot(x0, y0, 'start');
       if (r.gateId) { const g = byId(v, r.gateId); s += dot(g.x, g.y, 'gate'); }
+    } else if (r && r.targetId) {
+      const tp = byId(v, r.targetId);
+      if (tp && tp.type !== 'hall') s += `<circle class="gate${r.changed ? ' hot' : ''}" cx="${tp.x}" cy="${tp.y}" r="9"/>`;
     }
     seen.forEach(p => s += hallText(p, lit.includes(p.name)));
-    of(v, 'gate').forEach(p => s += `<text class="gn${r && r.gateId === p.id ? ' on' : ''}" x="${gateAt(v, p)[0]}" y="${gateAt(v, p)[1]}">${esc(p.name)}</text>`);
+    of(v, 'gate').forEach(p => s += `<text class="gn${r && (r.gateId === p.id || r.targetId === p.id) ? ' on' : ''}" x="${gateAt(v, p)[0]}" y="${gateAt(v, p)[1]}">${esc(p.name)}</text>`);
+    of(v, 'service').forEach(p => s += `<circle cx="${p.x}" cy="${p.y}" r="5" fill="${r && r.targetId === p.id ? '#ffd166' : '#7fb2ff'}"/><text class="gn${r && r.targetId === p.id ? ' on' : ''}" x="${p.x}" y="${p.y - 11}" style="font-size:13px">${esc(p.name)}</text>`);
     return s + '</svg>';
   }
-  const api = { KEY, TYPES, initial, read, write, min, clock, nowStr, clone, parse, missing, restricted, route, live, notice, searchKnowledge, map, check, publish, blankVenue, wrap, eventMap, booths, of, byId, uniq, esc, linkD, pathD, hallSvg, hallText, gateAt };
+  const api = { KEY, TYPES, PT_STATUS, initial, read, write, min, clock, nowStr, clone, parse, missing, restricted, route, live, notice, searchKnowledge, map, check, publish, blankVenue, wrap, eventMap, booths, of, byId, uniq, esc, linkD, pathD, hallSvg, hallText, gateAt };
   Object.defineProperties(api, {
     venue: { get: () => ven }, venueId: { get: () => venId }, EXAMPLE: { get: example }, EVENTS: { get: () => eventMap(ven) }, BOOTHS: { get: () => booths(ven) },
     GATES: { get: () => Object.fromEntries(of(ven, 'gate').map(p => [p.name, p.id])) }, HALLS: { get: () => of(ven, 'hall').map(p => p.name) }, METHODS: { get: () => Object.fromEntries(of(ven, 'start').map(p => [p.method, 1])) }
