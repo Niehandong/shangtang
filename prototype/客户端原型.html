@@ -51,14 +51,15 @@ const OPEN = ['home', 'notices', 'notice', 'login'];
 let db = V.read();
 const first = () => { const [event, e] = Object.entries(V.EVENTS)[0] || ['', { halls: [] }]; return { event, hall: e.halls[0] || '' }; };
 const fresh = () => ({ mode: 'in', ...first(), from: first().hall, day: '明天', time: V.venue.open, method: Object.keys(V.METHODS)[0] || '' });
-let seen = V.venueId, q = fresh(), tripId = null, chat = [], slots = {}, term = '', pos = Object.keys(V.GATES)[0] || '', draft = '', shown = '', timer, form = { name: '', phone: '', code: '' };
+let seen = V.venueId, q = fresh(), tripId = null, chat = [], slots = {}, term = '', pos = Object.keys(V.GATES)[0] || '', draft = '', shown = '', timer, form = { name: '', phone: '', code: '' }, noticeId = 'change', chatSessionId = null;
 const hash = () => { const h = location.hash.slice(1); return TITLES[h] ? h : 'home'; };
 const page = () => { const h = hash(); return !OPEN.includes(h) && !db.session ? 'login' : h; };
 const go = p => { if (hash() === p) render(); else location.hash = p; };
 const save = () => { V.write(db); render(); };
 const mine = list => list.filter(x => (!x.phone || x.phone === db.session) && (!x.venue || x.venue === V.venueId));
 const calc = x => V.route(x, V.live(db), db.version);
-const unread = () => db.change.status === 'published' && db.readVersion !== db.version;
+const pubAnns = () => (db.announcements || []).filter(a => a.status === 'published' && (!a.venueId || a.venueId === 'all' || a.venueId === V.venueId)).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+const unread = () => (db.change.status === 'published' && db.readVersion !== db.version) || pubAnns().some(a => !(db.readNoticeIds || []).includes(a.id));
 const goal = x => x.mode === 'swap' ? `${x.day} ${x.time} 从 ${x.from} 去 ${x.hall}` : x.mode === 'out' ? `${x.day} ${x.time} 从 ${x.from} 离场` : `${x.day} ${x.time} 去${x.event} ${x.hall}`;
 function toast(t) { const n = $('#toast'); n.textContent = t; n.hidden = false; clearTimeout(timer); timer = setTimeout(() => n.hidden = true, 2000); }
 
@@ -94,11 +95,25 @@ const views = {
     return ['今天', '明天'].map(d => { const x = l.filter(t => t.day === d); return x.length ? `<h2 class="sec">${d}</h2><div class="cells">${x.map(t => { const r = calc(t); return `<div class="cell"><button class="t" data-trip="${t.id}">${esc(t.time)} ${esc(t.event)}<small>${esc(t.hall)}，${r.ok ? '走' + esc(r.head) : r.title}</small></button>${r.changed ? '<span class="tag hot">有调整</span>' : ''}<button class="side" data-more="${t.id}">管理</button></div>`; }).join('')}</div>` : ''; }).join('');
   },
   notices() {
-    const c = db.change; if (!['published', 'withdrawn'].includes(c.status)) return empty('暂时没有公告', '入口或路线有调整时，会显示在这里。');
-    const on = c.status === 'published', n = V.notice(c);
-    return `<div class="cells" style="margin-top:12px"><button class="cell" data-go="notice"><span class="t">${unread() ? '<b>' : ''}${esc(on ? n.title : c.point + '调整已撤回')}${unread() ? '</b>' : ''}<small>${on ? esc(n.when) + (unread() ? '，未读' : '，已读') : '恢复原来的入场路线'}</small></span><span class="tag ${on ? 'hot' : ''}">${on ? (c.day === '明天' ? '待生效' : '生效中') : '已失效'}</span>${ic('next')}</button></div>`;
+    const c = db.change, hasChange = ['published', 'withdrawn'].includes(c.status), anns = pubAnns();
+    if (!hasChange && !anns.length) return empty('暂时没有公告', '最新场馆通知或路线调整会显示在这里。');
+    const items = [];
+    if (hasChange) {
+      const on = c.status === 'published', n = V.notice(c), ur = on && db.readVersion !== db.version;
+      items.push(`<button class="cell" data-notice="change"><span class="t">${ur ? '<b>' : ''}${esc(on ? n.title : c.point + '调整已撤回')}${ur ? '</b>' : ''}<small>${on ? esc(n.when) + (ur ? '，未读' : '，已读') : '恢复原来的入场路线'}</small></span><span class="tag ${on ? 'hot' : ''}">${on ? (c.day === '明天' ? '待生效' : '生效中') : '已失效'}</span>${ic('next')}</button>`);
+    }
+    anns.forEach(a => {
+      const ur = !(db.readNoticeIds || []).includes(a.id);
+      items.push(`<button class="cell" data-notice="${esc(a.id)}"><span class="t">${ur ? '<b>' : ''}${a.pinned ? '[置顶] ' : ''}${esc(a.title)}${ur ? '</b>' : ''}<small>${esc(a.time)} · ${esc(a.source)}${ur ? ' · 未读' : ''}</small></span><span class="tag ${a.urgent ? 'hot' : ''}">${esc(a.type)}</span>${ic('next')}</button>`);
+    });
+    return `<div class="cells" style="margin-top:12px">${items.join('')}</div>`;
   },
   notice() {
+    if (noticeId && noticeId !== 'change') {
+      const a = (db.announcements || []).find(x => x.id === noticeId && x.status === 'published');
+      if (!a) return empty('这条公告不存在或已下架', '返回公告列表查看最新内容。');
+      return `<article class="art"><span class="tag ${a.urgent ? 'hot' : ''}">${esc(a.type)}</span><h2>${esc(a.title)}</h2><dl><dt>公告内容</dt><dd style="font-size:16px;white-space:pre-line">${esc(a.content)}</dd><dt>发布时间</dt><dd style="font-size:16px">${esc(a.time)}</dd><dt>发布单位</dt><dd style="font-size:16px">${esc(a.source || '场馆运营中心')}</dd></dl></article>`;
+    }
     const c = db.change; if (!['published', 'withdrawn'].includes(c.status)) return empty('这条公告不存在', '返回公告列表查看最新内容。');
     const n = V.notice(c), on = c.status === 'published';
     return `<article class="art"><span class="tag ${on ? 'hot' : ''}">${on ? (c.day === '明天' ? '尚未生效' : '生效中') : '已失效'}</span><h2>${esc(on ? n.title : c.point + '调整已撤回')}</h2><dl>${on ? `<dt>什么变了</dt><dd>${esc(n.what)}</dd><dt>什么时候</dt><dd>${esc(n.when)}</dd><dt>谁要注意</dt><dd>${esc(n.who)}</dd><div class="how"><dt>那时怎么走</dt><dd>${esc(n.how)}</dd></div>` : `<dt>现在怎么走</dt><dd>按原来的路线入场。之前查过的路线请重新查询。</dd>`}<dt>发布单位</dt><dd style="font-size:16px">${esc(c.source || '场馆交通组织')}</dd></dl></article>`;
@@ -131,13 +146,17 @@ function answer(text) {
   const s = text.replace(/\s+/g, ''), out = o => o, c = V.live(db);
   const b = V.BOOTHS.find(b => s.includes(b.name) || s.toLowerCase().includes(b.number.toLowerCase()));
   if (b) return out({ text: `${b.name}在 ${b.hall}，展位号 ${b.number}。`, src: '展位数据', act: ['booths', '去找展位'] });
-  if (/寄存|行李/.test(s)) { const k = db.knowledge.items.find(i => i.question.includes('寄存')); return out(k ? { text: k.answer, src: k.source } : { text: '暂时没有查到行李寄存信息。', act: ['help', '人工求助'] }); }
-  if (/变化|调整|公告/.test(s)) return out(c ? { text: `有一条调整。${c.day} ${c.start} 到 ${c.end}，${V.notice(c).what}${V.notice(c).how}`, src: `公告 v${db.version}`, act: ['notice', '查看公告'] } : { text: '目前没有临时调整，按原路线走就行。', src: `入口规则 v${db.version}` });
-  if (/几点(开|关|闭|结束)|开放时间|闭馆/.test(s)) return out({ text: `${V.venue.open} 开放，${V.venue.close} 结束。`, src: '展会信息' });
+  if (/变化|调整|公告/.test(s)) return out(c ? { text: `有一条调整。${c.day} ${c.start} 到 ${c.end}，${V.notice(c).what}${V.notice(c).how}`, src: `公告 v${db.version}`, act: ['notice', '查看公告'] } : V.venue.tempNote ? { text: V.venue.tempNote, src: `当前场馆配置 · ${V.venue.name}（场馆临时调整说明）`, act: ['notices', '查看公告列表'] } : { text: '目前没有临时调整，按原路线走就行。', src: `入口规则 v${db.version}` });
+  if (/几点(开|关|闭|结束)|开放时间|闭馆/.test(s)) return out({ text: `${V.venue.open} 开放，${V.venue.close} 结束。`, src: `当前场馆配置 · ${V.venue.name}` });
   const low = s.toUpperCase(), ev = guess(s), hall = [...V.HALLS].sort((a, b) => b.length - a.length).find(h => { const k = h.replace(/\s/g, '').toUpperCase(); return low.includes(k) || low.includes(k.replace(/(H|号馆|馆)$/, '') + '馆') || low.includes(k.replace(/(H|号馆|馆)$/, '') + '号馆'); });
   const day = /今天|今日/.test(s) ? '今天' : /明天|明日/.test(s) ? '明天' : '', tm = /(\d{1,2})(?:[:：点](\d{2})?|时)(半)?/.exec(s), cn = /([一二两三四五六七八九十]{1,2})点(半)?/.exec(s);
   const ways = Object.keys(V.METHODS), has = k => ways.find(w => w.includes(k)), way = ways.find(w => s.includes(w.replace(/\s/g, ''))) || ways.find(w => { const n = /(\d+)\s*号线/.exec(w); return n && new RegExp('(^|\\D)' + n[1] + '号线').test(s); }) || (/地铁/.test(s) && has('地铁')) || (/公交|巴士/.test(s) && has('公交')) || (/自驾|开车|停车/.test(s) && has('自驾')) || (/网约车|滴滴/.test(s) && has('网约车')) || (/出租|打车/.test(s) && has('出租')) || '';
-  if (!(ev || hall || day || tm || cn || way || /怎么走|路线|入口|哪个门|哪个口/.test(s))) { slots = {}; return out({ text: '这个问题我暂时没有查到。可以问我入场路线、展位、开放时间和临时调整。', act: ['help', '人工求助'] }); }
+  if (!(ev || hall || day || tm || cn || way || /怎么走|路线|入口|哪个门|哪个口/.test(s))) {
+    slots = {};
+    const hit = V.searchKnowledge(text, db);
+    if (hit) return out({ text: hit.text, src: hit.src });
+    return out({ text: '这个问题我暂时没有查到。可以问我入场路线、展位、开放时间、场馆服务或临时调整。', act: ['help', '人工求助'] });
+  }
   let time = '';
   if (tm || cn) { const n = tm ? +tm[1] : cn[1] === '两' ? 2 : cn[1].length === 2 ? 10 + '一二三四五六七八九'.indexOf(cn[1][1]) + 1 : '一二三四五六七八九十'.indexOf(cn[1]) + 1; const pm = /下午/.test(s) || n < 6; time = V.clock((n + (pm && n < 12 ? 12 : 0)) * 60 + (tm && tm[2] ? +tm[2] : (tm || cn)[tm ? 3 : 2] ? 30 : 0)); }
   const owner = ev || (hall && Object.keys(V.EVENTS).find(e => V.EVENTS[e].halls.includes(hall)));
@@ -150,12 +169,34 @@ function answer(text) {
   const r = calc(x);
   return out(r.ok ? { text: r.changed ? `请走${r.head}。${r.oldGate}那个时段有临时调整。` : `请走${r.head}。`, q: x, src: `入口规则 v${db.version}` } : { text: `${r.title}。${r.text}` });
 }
-function ask(text) { text = text.trim(); if (!text) return toast('先输入问题'); db = V.read(); chat.push({ who: 'user', text }); chat.push({ who: 'bot', ask: text, id: 'A' + Date.now(), version: db.version, ...answer(text) }); render(true); }
+function ask(text) {
+  text = text.trim(); if (!text) return toast('先输入问题');
+  db = V.read();
+  const ans = answer(text), msgId = 'A' + Date.now();
+  chat.push({ who: 'user', text });
+  chat.push({ who: 'bot', ask: text, id: msgId, version: db.version, ...ans });
+  // 按会话记录归总每条消息，便于后台查看与人工纠偏
+  db.sessions ||= [];
+  if (!chatSessionId) chatSessionId = 'SES' + String(Date.now()).slice(-5);
+  let ses = db.sessions.find(x => x.id === chatSessionId);
+  const now = V.nowStr(), u = db.accounts[db.session];
+  if (!ses) {
+    ses = { id: chatSessionId, userName: u?.name || '客商', userPhone: db.session || '', venueId: V.venueId, startedAt: now, updatedAt: now, messages: [] };
+    db.sessions.unshift(ses);
+  }
+  ses.updatedAt = now;
+  ses.messages.push({ id: msgId, time: now.slice(11), question: text, answer: ans.text, source: ans.src || '未命中知识库', flagged: false, flagReason: '', corrected: false, correctedAnswer: '' });
+  V.write(db);
+  render(true);
+}
 
 function render(end) {
   db = V.read(); if (seen !== V.venueId) { seen = V.venueId; q = fresh(); tripId = null; chat = []; slots = {}; pos = Object.keys(V.GATES)[0] || ''; term = ''; }
   const p = page(), h = hash(), tab = TABS.some(t => t[0] === p), dark = ['home', 'route', 'profile'].includes(p);
-  if (p === 'notice' && unread()) { db.readVersion = db.version; V.write(db); }
+  if (p === 'notice') {
+    if (noticeId === 'change' && db.change.status === 'published' && db.readVersion !== db.version) { db.readVersion = db.version; V.write(db); }
+    else if (noticeId && noticeId !== 'change') { db.readNoticeIds ||= []; if (!db.readNoticeIds.includes(noticeId)) { db.readNoticeIds.push(noticeId); V.write(db); } }
+  }
   $('#bar').className = 'bar' + (dark ? ' dark' : '') + (p === 'home' ? ' home' : '');
   $('#bar').innerHTML = p === 'home' ? `<h1>${esc(V.venue.name)}</h1><small>演示数据</small>` : `${tab ? '<span></span>' : `<button class="back" data-act="back" aria-label="返回">${ic('back')}</button>`}<h1>${TITLES[p]}</h1><small>${p === 'route' ? '演示数据' : ''}</small>`;
   const top = $('#view').scrollTop, same = shown === h + p; $('#view').innerHTML = views[p](); shown = h + p; $('#view').scrollTop = end && p === 'ai' ? 1e6 : same ? top : p === 'ai' ? 1e6 : 0;
@@ -172,7 +213,7 @@ function sheet(title, items, cur, done) { $('#layer').innerHTML = `<div class="s
 function confirmBox(title, text, yes, fn) { $('#layer').innerHTML = `<div class="pop" role="alertdialog" aria-modal="true"><header class="calm">${title}</header><p>${text}</p><footer><button class="btn line" data-act="close">取消</button><button class="btn" data-act="yes">${yes}</button></footer></div>`; confirmBox.fn = fn; $('#layer button').focus(); }
 const close = () => { $('#layer').innerHTML = ''; };
 function keep(x, id) { const t = { ...x, id: id || 'T' + Date.now(), phone: db.session, venue: V.venueId }, i = db.trips.findIndex(y => y.id === id); if (i >= 0) db.trips[i] = t; else db.trips.unshift(t); save(); toast('行程已保存'); return t.id; }
-function enter(name, phone) { const old = db.accounts[phone]; if (!old) { if (!name) return toast('首次使用，请填写姓名'); db.accounts[phone] = { name }; } db.session = phone; V.write(db); toast('登录成功'); if (hash() === 'login') go('home'); else render(); }
+function enter(name, phone) { const old = db.accounts[phone]; if (old && old.status === 'disabled') return toast('该账号已被管理员禁用'); if (!old) { if (!name) return toast('首次使用，请填写姓名'); db.accounts[phone] = { name, phone, status: 'active', createdAt: V.nowStr() }; } db.session = phone; chatSessionId = null; V.write(db); toast('登录成功'); if (hash() === 'login') go('home'); else render(); }
 const pick = {
   event: () => sheet('选择展会', Object.keys(V.EVENTS), q.event, v => { q.event = v; q.hall = V.EVENTS[v].halls[0]; render(); }),
   hall: () => sheet('选择展馆', q.mode === 'in' ? (V.EVENTS[q.event] || first() && { halls: [] }).halls : V.HALLS, q.hall, v => { q.hall = v; render(); }),
@@ -197,7 +238,8 @@ document.addEventListener('click', e => {
   if (e.target.id === 'layer' && !$('#layer .pop')) return close();
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.i !== undefined) return sheet.done(+d.i); if (d.act) return acts[d.act](); if (d.pick) return pick[d.pick]();
-  if (d.go) return go(d.go);
+  if (d.notice) { noticeId = d.notice; return go('notice'); }
+  if (d.go) { if (d.go === 'notice') noticeId = 'change'; return go(d.go); }
   if ('plan' in d || d.event) { q = fresh(); tripId = null; if (d.event) { q.event = d.event; q.hall = V.EVENTS[d.event].halls[0]; } return go('plan'); }
   if (d.mode) { q.mode = d.mode; tripId = null; if (d.mode === 'swap' && q.from === q.hall) q.hall = V.HALLS.find(h => h !== q.from); if (d.mode === 'in' && !V.EVENTS[q.event]) Object.assign(q, first()); if (d.mode === 'in' && !V.EVENTS[q.event].halls.includes(q.hall)) q.hall = V.EVENTS[q.event].halls[0]; return render(); }
   if (d.trip) { q = { ...fresh(), ...db.trips.find(t => t.id === d.trip) }; tripId = d.trip; return go('route'); }
@@ -206,7 +248,14 @@ document.addEventListener('click', e => {
   if (d.ask) return ask(d.ask);
   const m = chat.find(x => x.id === (d.open || d.keep || d.again || d.feedback)); if (!m) return;
   if (d.open) { q = { ...m.q }; tripId = null; go('route'); } if (d.keep) keep(m.q); if (d.again) ask(m.ask);
-  if (d.feedback) { if (db.knowledge.feedback.some(f => f.answerId === m.id)) return toast('已经反馈过了'); db.knowledge.feedback.unshift({ id: 'FB' + Date.now(), answerId: m.id, question: m.ask, reason: '客商标记回答有误', status: 'open' }); save(); toast('已反馈，会有人核实'); }
+  if (d.feedback) {
+    if (db.knowledge.feedback.some(f => f.answerId === m.id)) return toast('已经反馈过了');
+    db.knowledge.feedback.unshift({ id: 'FB' + Date.now(), answerId: m.id, question: m.ask, reason: '客商标记回答有误', status: 'open' });
+    const ses = (db.sessions || []).find(s => s.id === chatSessionId);
+    const msg = ses?.messages.find(x => x.id === m.id);
+    if (msg) { msg.flagged = true; msg.flagReason = '客商标记回答有误'; }
+    save(); toast('已反馈，后台会话记录将标红提示人工调整');
+  }
 });
 document.addEventListener('input', e => { const t = e.target; if (t.id === 'term') { term = t.value; $('#hits').innerHTML = hits(); } if (t.id === 'helpText') draft = t.value; if (t.id.startsWith('f-')) form[t.id.slice(2)] = t.value; });
 document.addEventListener('submit', e => { e.preventDefault(); ask($('#question').value); });

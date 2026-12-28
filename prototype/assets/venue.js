@@ -2,7 +2,8 @@
    会场 = 点位 + 通路 + 展会，全部由后台配置；这里只有两份演示数据，没有写死的路线。 */
 window.V = (() => {
   'use strict';
-  const KEY = 'zhanxing_demo_v2', clone = x => JSON.parse(JSON.stringify(x));
+  const KEY = 'zhanxing_demo_v3', clone = x => JSON.parse(JSON.stringify(x));
+  const nowStr = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
   const TYPES = { hall: '展馆', gate: '入口', start: '到达点', hub: '通道点' };
 
   /* ---------- 演示会场一：国展，四叶草布局 ---------- */
@@ -24,6 +25,14 @@ window.V = (() => {
     [['m5', 'W', 4], ['m4', 'S', 9], ['m4', 'N', 8], ['m4', 'E', 14], ['m17', 'N', 6], ['m17', 'E', 7], ['m17', 'W', 13], ['m17', 'S', 14], ['park', 'S', 5], ['park', 'E', 9], ['park', 'W', 10], ['park', 'N', 16], ['taxi', 'W', 3], ['taxi', 'N', 9], ['taxi', 'S', 8], ['car', 'E', 3], ['car', 'N', 8], ['car', 'S', 9], ['car', 'W', 15]].forEach(([s, g, m]) => link(s, 'g' + g, m, arc(points.find(p => p.id === s).a, A[g], 205)));
     return {
       name: '国家会展中心（上海）', address: '上海市青浦区崧泽大道 333 号', hotline: '021-67008888', desk: '8 米层圆环，四个方向各有一处', open: '09:00', close: '17:00', exit: '18:00', image: '', points, links,
+      intro: '国家会展中心（上海）采用四叶草造型，共设 8 个大型展馆。地铁 2 号线国家会展中心站 4/5 号口直达西入口大厅，17 号线诸光路站可步行至北登录厅。',
+      services: '行李寄存：8 米层圆环西、北咨询处提供 09:00-17:30 行李寄存服务；餐饮区分布于商业广场及各馆夹层；无障碍通道位于各主入口安检最右侧。',
+      tempNote: '目前场馆内各通道正常开放；如遇客流高峰，西入口大厅将实施分流引导。',
+      customFields: [
+        { id: 'cf1', label: 'Wi-Fi 接入', content: '连接 NECC-Free 后按页面提示短信验证即可免费使用。' },
+        { id: 'cf2', label: '失物招领', content: '请前往 8 米层中央圆环西侧总服务台登记查询。' }
+      ],
+      updatedAt: '2026-12-28 08:30',
       events: [{ name: '家居生活展', halls: ['5.1H', '6.1H'], gates: ['gW', 'gS'] }, { name: '智能制造展', halls: ['4.1H', '3H', '4.2H'], gates: ['gW', 'gN'] }, { name: '医疗健康展', halls: ['1.1H', '2.1H'], gates: ['gN', 'gE'] }],
       booths: '云杉医疗,医疗健康展,1.1H,1.1A2-01\n和颂影像,医疗健康展,1.1H,1.1B4-03\n澄光康复,医疗健康展,2.1H,2.1C1-06\n禾木护理,医疗健康展,2.1H,2.1A5-02\n青木家居,家居生活展,5.1H,5.1B3-02\n南枝照明,家居生活展,5.1H,5.1A1-08\n素白陶瓷,家居生活展,6.1H,6.1C2-04\n半山织物,家居生活展,6.1H,6.1B6-01\n星际制造,智能制造展,4.1H,4.1B2-03\n衡准传感,智能制造展,4.1H,4.1A6-05\n北辰机器人,智能制造展,3H,3A4-01\n启元数控,智能制造展,4.2H,4.2C3-07'
     };
@@ -33,6 +42,13 @@ window.V = (() => {
     const P = (id, type, name, x, y, o) => ({ id, type, name, x, y, ...o }), L = (a, b, min, dir = 'both') => ({ id: a + '-' + b, a, b, min, dir, via: [] });
     return {
       name: '滨江会议中心（示例）', address: '滨江路 88 号', hotline: '400-000-0000', desk: '主通道中段', open: '09:30', close: '18:00', exit: '19:00', image: '',
+      intro: '滨江会议中心为一字排开的单层展馆布局，A1 至 B1 馆由主通道直接相连，步行换馆仅需 2-6 分钟。',
+      services: '主通道中段设有咨询台与免费行李寄存处，P1 停车场位于 2 号门东侧。',
+      tempNote: '目前各出入口畅通，暂无临时管制。',
+      customFields: [
+        { id: 'cf_row1', label: '停车收费', content: 'P1 停车场前 2 小时免费，后续每小时 10 元，当日封顶 60 元。' }
+      ],
+      updatedAt: '2026-12-28 08:30',
       points: [P('A1', 'hall', 'A1 馆', 65, 125, { w: 80, h: 100 }), P('A2', 'hall', 'A2 馆', 155, 125, { w: 80, h: 100 }), P('A3', 'hall', 'A3 馆', 245, 125, { w: 80, h: 100 }), P('B1', 'hall', 'B1 馆', 335, 125, { w: 80, h: 100 }),
         P('c1', 'hub', '主通道', 65, 220), P('c2', 'hub', '主通道', 155, 220), P('c3', 'hub', '主通道', 245, 220), P('c4', 'hub', '主通道', 335, 220),
         P('d1', 'gate', '1 号门', 110, 290, { lx: 34, ly: 5 }), P('d2', 'gate', '2 号门', 290, 290, { lx: 34, ly: 5 }),
@@ -42,12 +58,55 @@ window.V = (() => {
       booths: '拾光文具,文创博览会,A1 馆,A1-012\n山野茶坊,食品饮料展,A3 馆,A3-105'
     };
   }
-  const blankVenue = name => ({ name, address: '', hotline: '', desk: '', open: '09:00', close: '17:00', exit: '18:00', image: '', points: [], links: [], events: [], booths: '' });
+  const blankVenue = name => ({ name: name || '新会场', address: '', hotline: '', desk: '', open: '09:00', close: '17:00', exit: '18:00', image: '', intro: '', services: '', tempNote: '', customFields: [], updatedAt: nowStr(), points: [], links: [], events: [], booths: '' });
   const wrap = (id, v, live = true) => ({ id, live: live ? clone(v) : null, draft: clone(v), change: { status: 'none' } });
 
   /* ---------- 存储 ---------- */
-  const baseKnowledge = () => ({ version: 1, items: [{ id: 'K0', question: '哪里可以寄存行李？', answer: '暂时没有查到行李寄存信息，请到咨询处询问。', source: '服务须知 v1', scope: '全部展会', validUntil: '2027-01-31' }], candidate: null, sources: [], versions: [], feedback: [] });
-  const initial = () => ({ version: 1, change: { status: 'none' }, trips: [], helps: [], history: [], knowledge: baseKnowledge(), accounts: {}, session: null, readVersion: 0, venueId: 'necc', venues: [wrap('necc', cloverVenue()), wrap('row', rowVenue())] });
+  const baseKnowledge = () => ({
+    version: 1,
+    docs: [
+      { id: 'D1', name: '展馆通用服务与安检须知.txt', format: 'TXT', size: '2.4 KB', scope: '全部场馆', owner: '场馆运营组', validUntil: '2027-01-31', uploadedAt: '2026-12-27 14:20', status: '已生效', content: '入场安检需携带本人有效身份证件（身份证/护照/港澳台通行证）及电子门票二维码，严禁携带打火机、管制刀具及易燃易爆物品。8 米层圆环西、北咨询处提供 09:00 至 17:30 行李寄存服务，大件行李请前往西登录厅寄存点。场馆内提供免费饮水点、医疗急救站（西登录厅旁）及母婴室（各馆卫生间旁）。' }
+    ],
+    items: [
+      { id: 'K1', question: '哪里可以寄存行李？', answer: '8 米层圆环西、北咨询处提供 09:00 至 17:30 行李寄存服务，大件行李请前往西登录厅寄存点。', source: '展馆通用服务与安检须知.txt', docId: 'D1', scope: '全部场馆', updatedAt: '2026-12-27 14:20' },
+      { id: 'K2', question: '入场安检需要带什么证件？', answer: '入场安检需携带本人有效身份证件（身份证/护照/港澳台通行证）及电子门票二维码，严禁携带打火机及违禁品。', source: '展馆通用服务与安检须知.txt', docId: 'D1', scope: '全部场馆', updatedAt: '2026-12-27 14:20' }
+    ],
+    feedback: []
+  });
+  const baseAnnouncements = () => [
+    { id: 'N1', title: '展会期间开放时间与入场提示', type: '场馆通知', content: '每日 09:00 开馆，17:00 停止入场，18:00 清场。建议错峰出行，优先选择地铁 2 号线或 17 号线到达。', source: '场馆运营中心', time: '2026-12-28 08:30', status: 'published', urgent: false, pinned: true, venueId: 'all' },
+    { id: 'N2', title: '8 米层中央圆环餐饮与休息区开放说明', type: '服务公告', content: '8 米层商业广场及各展馆夹层餐饮区已全面开放，高峰时段（11:30-13:30）建议前往北侧及东侧餐饮区就餐。', source: '现场服务组', time: '2026-12-28 09:15', status: 'published', urgent: false, pinned: false, venueId: 'necc' }
+  ];
+  const baseSessions = () => [
+    {
+      id: 'SES1001', userName: '陈一帆', userPhone: '13800000000', venueId: 'necc', startedAt: '2026-12-28 09:42', updatedAt: '2026-12-28 09:45',
+      messages: [
+        { id: 'M101', time: '09:42', question: '明天 10 点去智能制造展怎么走？', answer: '请走西入口大厅。', source: '入口规则 v1', flagged: false, flagReason: '', corrected: false, correctedAnswer: '' },
+        { id: 'M102', time: '09:45', question: '场馆里哪里有母婴室？', answer: '这个问题我暂时没有查到。可以问我入场路线、展位、开放时间和临时调整。', source: '未命中知识库', flagged: true, flagReason: '客商标记回答有误', corrected: false, correctedAnswer: '' }
+      ]
+    },
+    {
+      id: 'SES1002', userName: '林思远', userPhone: '13912345678', venueId: 'necc', startedAt: '2026-12-28 10:12', updatedAt: '2026-12-28 10:14',
+      messages: [
+        { id: 'M201', time: '10:12', question: '哪里可以寄存行李？', answer: '8 米层圆环西、北咨询处提供 09:00 至 17:30 行李寄存服务，大件行李请前往西登录厅寄存点。', source: '展馆通用服务与安检须知.txt', flagged: false, flagReason: '', corrected: false, correctedAnswer: '' }
+      ]
+    }
+  ];
+  const baseAdmins = () => [
+    { id: 'ADM1', name: '张明远', username: 'admin', phone: '13600000001', role: 'admin', status: 'active', createdAt: '2026-12-01' },
+    { id: 'ADM2', name: '周悦', username: 'ops_zhou', phone: '13600000002', role: 'operator', status: 'active', createdAt: '2026-12-10' },
+    { id: 'ADM3', name: '李强', username: 'staff_li', phone: '13600000003', role: 'staff', status: 'active', createdAt: '2026-12-15' }
+  ];
+  const baseAccounts = () => ({
+    '13800000000': { name: '陈一帆', phone: '13800000000', status: 'active', createdAt: '2026-12-26 10:00' },
+    '13912345678': { name: '林思远', phone: '13912345678', status: 'active', createdAt: '2026-12-27 15:30' }
+  });
+  const initial = () => ({
+    version: 1, change: { status: 'none' }, trips: [], helps: [], history: [],
+    knowledge: baseKnowledge(), announcements: baseAnnouncements(), sessions: baseSessions(),
+    admins: baseAdmins(), accounts: baseAccounts(), session: null, readVersion: 0, readNoticeIds: [],
+    venueId: 'necc', venues: [wrap('necc', cloverVenue()), wrap('row', rowVenue())]
+  });
   let memory = initial(), ven = memory.venues[0].live, venId = 'necc';
   const seat = d => { const w = d.venues.find(v => v.id === d.venueId) || d.venues[0]; ven = w.live; venId = w.id; return d; };
   function read() {
@@ -153,10 +212,61 @@ window.V = (() => {
     return { title: `${c.day}${c.point}临时调整`, what: only ? `${c.point}仅供${c.allow.join('、')}入场。` : `${c.point}关闭，不能入场。`, who: r.length ? r.join('、') : '没有展会受影响', when: `${c.day} ${c.start} 到 ${c.end}`, how: r.length ? (c.redirect ? `${r.join('、')}观众请走${c.redirect}。` : `${r.join('、')}观众请查询路线，走其他入口。`) : '其他入口照常通行。' };
   }
 
+  /* ---------- 知识库与当前场馆自定义信息统一检索 ---------- */
+  function searchKnowledge(query, d, v = ven) {
+    const q = String(query || '').trim().toLowerCase().replace(/[？?！!。，,、\s]/g, '');
+    if (!q) return null;
+    const score = (text, bonus = 0) => {
+      const t = String(text || '').toLowerCase();
+      if (!t) return 0;
+      let s = 0;
+      if (t.includes(q)) s += 12;
+      const grams = [];
+      for (let i = 0; i < q.length - 1; i++) grams.push(q.slice(i, i + 2));
+      grams.forEach(g => { if (t.includes(g)) s += 2; });
+      return s > 0 ? s + bonus : 0;
+    };
+    const pool = [];
+    // 1. 人工纠偏与结构化问答条目（优先级最高）
+    (d.knowledge?.items || []).forEach(item => {
+      const sc = Math.max(score(item.question, 4), score(item.answer, 1));
+      if (sc >= 4) pool.push({ sc, text: item.answer, src: item.source || '知识库' });
+    });
+    // 2. 当前场馆自定义信息（修改后自动同步检索）
+    const venueEntries = [
+      v.tempNote && { label: '场馆临时调整说明', text: v.tempNote, keys: '临时调整变更通知分流管制' },
+      v.services && { label: '场馆配套服务', text: v.services, keys: '寄存行李餐饮吃饭无障碍卫生间服务配套' },
+      v.intro && { label: '场馆概况与交通', text: v.intro, keys: '场馆介绍概况交通地铁怎么来位置布局' },
+      v.address && { label: '场馆地址', text: `${v.name}位于 ${v.address}。`, keys: '地址在哪位置怎么去' },
+      v.hotline && { label: '服务热线', text: `${v.name}服务热线：${v.hotline}。`, keys: '电话热线联系客服' },
+      v.desk && { label: '咨询处位置', text: `咨询处位于：${v.desk}。`, keys: '咨询处服务台问询' },
+      ...(v.customFields || []).filter(f => f.label && f.content).map(f => ({ label: f.label, text: f.content, keys: f.label }))
+    ].filter(Boolean);
+    venueEntries.forEach(e => {
+      const sc = Math.max(score(e.label + ' ' + e.keys, 3), score(e.text, 1));
+      if (sc >= 4) pool.push({ sc, text: e.text, src: `当前场馆配置 · ${v.name}（${e.label}）` });
+    });
+    // 3. 已上传并生效的 TXT / PDF 知识库文档
+    (d.knowledge?.docs || []).filter(doc => doc.status === '已生效' && doc.content).forEach(doc => {
+      const sentences = doc.content.split(/[。\n！？!?]+/).map(x => x.trim()).filter(Boolean);
+      let bestSent = '', bestSc = 0;
+      sentences.forEach(sent => {
+        const sc = score(sent, 0);
+        if (sc > bestSc) { bestSc = sc; bestSent = sent; }
+      });
+      const titleSc = score(doc.name, 1);
+      const finalSc = Math.max(bestSc, titleSc);
+      if (finalSc >= 4) pool.push({ sc: finalSc, text: bestSent ? bestSent + '。' : doc.content.slice(0, 140), src: `知识库文档 · ${doc.name}` });
+    });
+    pool.sort((a, b) => b.sc - a.sc);
+    return pool[0] || null;
+  }
+
   /* ---------- 会场启用与切换 ---------- */
   function publish(d, id) {
     const w = d.venues.find(v => v.id === id), cur = d.venues.find(v => v.id === d.venueId);
     if (w !== cur) { cur.change = d.change; d.change = w.change || { status: 'none' }; w.change = { status: 'none' }; d.venueId = id; }
+    w.draft.updatedAt = nowStr();
     w.live = clone(w.draft); d.version++; return write(d);
   }
 
@@ -198,7 +308,7 @@ window.V = (() => {
     of(v, 'gate').forEach(p => s += `<text class="gn${r && r.gateId === p.id ? ' on' : ''}" x="${gateAt(v, p)[0]}" y="${gateAt(v, p)[1]}">${esc(p.name)}</text>`);
     return s + '</svg>';
   }
-  const api = { KEY, TYPES, initial, read, write, min, clock, clone, parse, missing, restricted, route, live, notice, map, check, publish, blankVenue, wrap, eventMap, booths, of, byId, uniq, esc, linkD, pathD, hallSvg, hallText, gateAt };
+  const api = { KEY, TYPES, initial, read, write, min, clock, nowStr, clone, parse, missing, restricted, route, live, notice, searchKnowledge, map, check, publish, blankVenue, wrap, eventMap, booths, of, byId, uniq, esc, linkD, pathD, hallSvg, hallText, gateAt };
   Object.defineProperties(api, {
     venue: { get: () => ven }, venueId: { get: () => venId }, EXAMPLE: { get: example }, EVENTS: { get: () => eventMap(ven) }, BOOTHS: { get: () => booths(ven) },
     GATES: { get: () => Object.fromEntries(of(ven, 'gate').map(p => [p.name, p.id])) }, HALLS: { get: () => of(ven, 'hall').map(p => p.name) }, METHODS: { get: () => Object.fromEntries(of(ven, 'start').map(p => [p.method, 1])) }

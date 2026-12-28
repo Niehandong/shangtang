@@ -17,7 +17,7 @@ window.Editor = (() => {
     const ids = api.db().venues, c = V.check(D(), current() ? api.db().change : W().change), w = W();
     box.innerHTML = `<div class="vbar"><label class="field"><span>会场</span><select data-e="venue">${opts(ids.map(v => [v.id, v.draft.name + (v.id === api.db().venueId ? '（使用中）' : '')]), id)}</select></label><button type="button" class="btn" data-e="new">新建会场</button><button type="button" class="btn" data-e="copy">复制会场</button><span class="grow"></span><span class="muted">${!current() ? '客商端还没有使用这个会场' : dirty() ? '有修改还没发布' : '客商端正在使用'}</span>${w.live && dirty() ? '<button type="button" class="btn" data-e="revert">放弃修改</button>' : ''}<button type="button" class="btn primary" data-e="publish" ${c.stop.length || (current() && !dirty()) ? 'disabled' : ''}>${current() ? '发布修改' : '启用这个会场'}</button></div>
     ${tab === 'map' ? '' : stops(c)}
-    <div class="subnav">${[['map', '点位与通路'], ['events', '展会与展位'], ['info', '会场信息']].map(([k, n]) => `<button type="button" data-e="tab" data-v="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${{ map: mapTab, events: eventsTab, info: infoTab }[tab](c)}`;
+    <div class="subnav">${[['map', '点位与通路'], ['events', '展会与展位'], ['info', '自定义场馆信息']].map(([k, n]) => `<button type="button" data-e="tab" data-v="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${{ map: mapTab, events: eventsTab, info: infoTab }[tab](c)}`;
     result = null; if (tab === 'map') { svg(); test(); }
   }
   const stops = c => c.stop.length ? `<div class="stop"><b>发布前需要处理</b><ul>${c.stop.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
@@ -60,7 +60,18 @@ window.Editor = (() => {
     const v = D(), halls = V.of(v, 'hall'), gates = V.of(v, 'gate'), boxes = (i, k, list, cur) => `<div class="checks">${list.map(p => `<label><input type="checkbox" data-ev="${i}" data-k="${k}" value="${p.id}" ${cur.includes(p.id) ? 'checked' : ''}> ${esc(p.name)}</label>`).join('') || '<span class="muted">先在图上添加</span>'}</div>`;
     return `<div class="card" style="padding:0"><table><tr><th style="width:200px">展会名称</th><th>使用展馆</th><th>可走入口（不选表示都可以）</th><th></th></tr>${v.events.map((e, i) => `<tr><td><div class="field"><input data-ev="${i}" data-k="name" aria-label="展会名称" value="${esc(e.name)}"></div></td><td>${boxes(i, 'halls', halls, e.halls)}</td><td>${boxes(i, 'gates', gates, e.gates)}</td><td><button type="button" class="btn small danger" data-e="delEvent" data-v="${i}">删除</button></td></tr>`).join('')}</table><div style="padding:14px 12px"><button type="button" class="btn" data-e="addEvent">添加展会</button></div></div><div class="card"><h2>展位</h2><label class="field"><span>每行一个：展商名称,展会,展馆,展位号。可以从表格里直接粘贴。</span><textarea data-info="booths" style="min-height:200px">${esc(v.booths)}</textarea></label><p class="muted">已识别 ${V.booths(v).length} 个展位</p></div>`;
   }
-  const infoTab = () => { const v = D(), f = (k, n, ph = '', t = 'text') => `<label class="field"><span>${n}</span><input type="${t}" data-info="${k}" value="${esc(v[k])}" placeholder="${ph}"></label>`; return `<div class="card" style="max-width:640px"><div class="stack">${f('name', '会场名称')}${f('address', '地址')}${f('hotline', '服务热线')}${f('desk', '咨询处位置', '例如：主通道中段')}<div class="two" style="grid-template-columns:repeat(3,1fr)">${f('open', '开馆', '', 'time')}${f('close', '闭馆', '', 'time')}${f('exit', '离场截止', '', 'time')}</div></div>${current() ? '' : '<hr class="divider"><button type="button" class="btn danger" data-e="delVenue">删除这个会场</button>'}</div>`; };
+  const infoTab = () => {
+    const v = D(), f = (k, n, ph = '', t = 'text') => `<label class="field"><span>${n}</span><input type="${t}" data-info="${k}" value="${esc(v[k] || '')}" placeholder="${ph}"></label>`;
+    const ta = (k, n, ph = '') => `<label class="field"><span>${n}</span><textarea data-info="${k}" placeholder="${ph}" style="min-height:84px">${esc(v[k] || '')}</textarea></label>`;
+    const cfs = v.customFields || [];
+    return `<div class="note" style="margin-bottom:16px"><b>联动 AI 知识库检索：</b>下一次活动切换新场馆，或当前场馆有临时内容调整时，直接在这里修改并点击右上角“${current() ? '发布修改' : '启用这个会场'}”，系统会自动同步到大模型知识库索引，客商端 AI 助手将立即按最新场馆内容回答。</div>
+    <div class="grid">
+      <div class="card"><h2>基础场馆信息</h2><div class="stack">${f('name', '场馆名称')}${f('address', '场馆地址')}${f('hotline', '服务热线')}${f('desk', '咨询处位置', '例如：主通道中段')}<div class="two" style="grid-template-columns:repeat(3,1fr)">${f('open', '开馆', '', 'time')}${f('close', '闭馆', '', 'time')}${f('exit', '离场截止', '', 'time')}</div></div>${current() ? '' : '<hr class="divider"><button type="button" class="btn danger" data-e="delVenue">删除这个会场</button>'}</div>
+      <div class="card"><h2>场馆知识内容（供大模型检索）</h2><div class="stack">${ta('intro', '场馆概况与交通指引', '介绍场馆布局、地铁/公交/停车方式，供 AI 助手回答交通与场馆问题')}${ta('services', '配套服务说明（寄存 / 餐饮 / 无障碍等）', '填写寄存点、餐饮区、母婴室、医疗点等信息')}${ta('tempNote', '场馆内临时调整说明', '如有临时封闭、通道分流、设施维护等，直接在此更新即可同步至 AI 回答')}</div></div>
+    </div>
+    <div class="card"><div class="row" style="margin-bottom:12px"><div><h2>自定义场馆补充信息</h2><p class="muted">针对不同活动场馆的个性化说明（如 Wi-Fi、失物招领、停车收费、班车时刻等），大模型检索时自动命中。</p></div><button type="button" class="btn" data-e="addCustomField">新增自定义项</button></div>
+    ${cfs.length ? `<div class="stack">${cfs.map((cf, i) => `<div class="record" style="align-items:start;gap:12px"><div class="field" style="width:180px;flex:none"><span>条目名称</span><input data-cf="${i}" data-cfk="label" value="${esc(cf.label)}" placeholder="例如：Wi-Fi 接入"></div><div class="field" style="flex:1"><span>条目内容</span><input data-cf="${i}" data-cfk="content" value="${esc(cf.content)}" placeholder="填写客商可查询的说明内容"></div><button type="button" class="btn small danger" style="margin-top:24px" data-e="delCustomField" data-v="${i}">删除</button></div>`).join('')}</div>` : '<p class="muted">暂无自定义补充项，点击右上角“新增自定义项”添加。</p>'}</div>`;
+  };
 
   /* ---- 操作 ---- */
   function pick(i) { sel = i; draw(); }
@@ -72,8 +83,10 @@ window.Editor = (() => {
     new() { open(V.blankVenue(), '新会场'); tab = 'info'; draw(); api.notify('已新建会场，先填写名称和地址'); }, copy() { open(D(), D().name + ' 副本'); draw(); api.notify('已复制，可以在副本上修改'); },
     revert() { if (!confirm('放弃没有发布的修改？')) return; snap(); W().draft = V.clone(W().live); sel = null; save(); draw(); },
     delVenue() { if (!confirm(`删除“${D().name}”？删除后不能恢复。`)) return; const d = api.db(); d.venues = d.venues.filter(v => v.id !== id); id = d.venueId; sel = null; undo = []; save(); draw(); },
-    publish() { const d = api.db(), name = D().name, sw = !current(), c = V.check(D(), sw ? W().change : d.change); if (c.stop.length || (sw && !confirm(`客商端将改用“${name}”。现在启用？`))) return; api.log(sw ? '启用会场' : '发布路线修改', name); if (!V.publish(d, id)) return api.notify('没有发布成功：浏览器存储空间不够'); api.done(); api.notify(sw ? `已启用${name}` : '修改已发布，客商端已更新'); },
-    noimage: () => edit(v => v.image = ''), addEvent: () => edit(v => v.events.push({ name: `新展会 ${v.events.length + 1}`, halls: [], gates: [] })), delEvent: i => edit(v => v.events.splice(+i, 1))
+    publish() { const d = api.db(), name = D().name, sw = !current(), c = V.check(D(), sw ? W().change : d.change); if (c.stop.length || (sw && !confirm(`客商端将改用“${name}”并同步场馆知识库。现在启用？`))) return; api.log(sw ? '启用场馆并同步知识库' : '发布场馆修改并同步知识库', name); if (!V.publish(d, id)) return api.notify('没有发布成功：浏览器存储空间不够'); api.done(); api.notify(sw ? `已启用${name}，AI 知识库已同步` : '场馆修改已发布，路线与 AI 知识库已同步'); },
+    noimage: () => edit(v => v.image = ''), addEvent: () => edit(v => v.events.push({ name: `新展会 ${v.events.length + 1}`, halls: [], gates: [] })), delEvent: i => edit(v => v.events.splice(+i, 1)),
+    addCustomField: () => edit(v => { v.customFields ||= []; v.customFields.push({ id: uid('cf'), label: '', content: '' }); }),
+    delCustomField: i => edit(v => { v.customFields ||= []; v.customFields.splice(+i, 1); })
   };
   function image(file) {
     if (!file) return; const im = new Image(), url = URL.createObjectURL(file);
@@ -100,7 +113,8 @@ window.Editor = (() => {
     if (d.pf) { const i = sel; later(v => { const p = V.byId(v, i); if (p) p[d.pf] = ['w', 'h'].includes(d.pf) ? num() : t.value.trim(); }); }
     if (d.lf) { const i = sel; later(v => { const l = v.links.find(x => x.id === i); if (l) l[d.lf] = d.lf === 'min' ? num() : d.lf === 'off' ? t.checked : t.value; }); }
     if (d.lm) later(v => v.links.find(x => x.id === d.lm).min = num());
-    if (d.info) later(v => v[d.info] = d.info === 'booths' ? t.value : t.value.trim());
+    if (d.info) later(v => v[d.info] = ['booths', 'intro', 'services', 'tempNote'].includes(d.info) ? t.value : t.value.trim());
+    if (d.cf !== undefined) later(v => { v.customFields ||= []; const cf = v.customFields[+d.cf]; if (cf) cf[d.cfk] = t.value.trim(); });
     if (d.ev !== undefined) later(v => { const x = v.events[+d.ev]; if (d.k === 'name') { const old = x.name; x.name = t.value.trim(); v.booths = v.booths.split('\n').map(r => r.split(/([,，\t])/).map((c, i) => i === 2 && c.trim() === old ? x.name : c).join('')).join('\n'); } else x[d.k] = t.checked ? [...x[d.k], t.value] : x[d.k].filter(i => i !== t.value); });
   });
   document.addEventListener('keydown', e => { if (!box || !box.isConnected || tab !== 'map' || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return; if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSel(); } if (e.key === 'Escape') { tool = 'move'; from = sel = null; draw(); } if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); acts.undo(); } });
